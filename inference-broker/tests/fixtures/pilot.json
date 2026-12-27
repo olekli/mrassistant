@@ -1,0 +1,37 @@
+{
+  "attempt_id": "429b76d1-1b9f-45bf-91ca-b31016b422db",
+  "activity": "mail_summary",
+  "system": "Summarize each message in the original language.",
+  "input": "{\"records\":[{\"index\":0,\"body\":\"The example book is available for pickup on Friday.\"}]}",
+  "output": {
+    "type": "json_schema",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "results": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "index": {
+                "type": "integer"
+              },
+              "summary": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "index",
+              "summary"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "results"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

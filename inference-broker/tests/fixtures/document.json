@@ -1,0 +1,32 @@
+{
+  "attempt_id": "742627f7-ea6d-40d1-8f36-b37fea13ad13",
+  "activity": "extract",
+  "system": "Extract title, year and optional journal.",
+  "input": "Synthetic journal entry: Paper Birds (2024).",
+  "output": {
+    "type": "json_schema",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "year": {
+          "type": "integer"
+        },
+        "journal": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "title",
+        "year",
+        "journal"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

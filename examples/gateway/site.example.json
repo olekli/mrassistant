@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "cohort": "desktop1",
+  "origin": "https://assistant.example.org",
+  "issuer": "https://login.example.org",
+  "issuer_ipv4": "192.168.65.10",
+  "jwks": "https://login.example.org/.well-known/jwks.json",
+  "client_id": "mrassistant-desktop",
+  "audience": "mrassistant",
+  "owner": "<confirmed OAuth subject UUID>",
+  "installation": "<64 lowercase hex characters from state>",
+  "proxy_ipv4": "192.168.65.11",
+  "service_ipv4": "10.43.0.80",
+  "image": "registry.example.org/mrassistant/gateway@sha256:<digest>",
+  "manager_image": "registry.example.org/mrassistant/session-control@sha256:<digest>"
+}

@@ -1,0 +1,7 @@
+# Standalone log reader. No mailbox tools, application code or credentials.
+FROM python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2
+WORKDIR /opt/monitor
+COPY examples/pilot/fetchmail_monitor.py .
+USER 1000:1000
+RUN python3 -IB fetchmail_monitor.py --help >/dev/null
+ENTRYPOINT ["python3", "-IBu", "/opt/monitor/fetchmail_monitor.py"]

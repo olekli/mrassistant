@@ -1,0 +1,36 @@
+# Starter contexts in header order. Descriptions seed editable settings once.
+# Use :config in the reader to edit them and configure accounts.
+# Enable Session only after provisioning the corresponding Work directory.
+[misc]
+description = "Use this inbox only when no other context matches."
+fallback = true
+session = false
+update_at = "06:00"
+
+[invoices]
+description = """
+File standalone invoices and receipts (Rechnung, Quittung, Zahlungsbeleg) here \
+when no more specific context applies. The ledger collects documents across \
+contexts, including attachments and links. A quote, request for an invoice or \
+shipping notice alone is insufficient."""
+triage = false
+ledger = "invoices"
+default_view = "ledger"
+session = false
+update_at = "06:00"
+
+[orders]
+description = """
+Track a specific purchase from order confirmation through delivery, payment, \
+return and refund (Bestellung, Lieferung, Retoure, Erstattung). Include parcel \
+updates, return instructions and deadlines, and correspondence about a real \
+order, including its invoices and receipts. Exclude advertising, \
+abandoned carts, general review requests and bills unrelated to an order."""
+triage = false
+processor = "orders"
+ledger = "orders"
+default_view = "ledger"
+session = false
+on_update = true
+daily = true
+update_at = "06:00"

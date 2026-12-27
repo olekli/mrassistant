@@ -1,0 +1,256 @@
+{
+  "type": "object",
+  "properties": {
+    "version": {
+      "type": "string",
+      "maxLength": 255,
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+[-a-zA-Z0-9.]*$"
+    },
+    "format": {
+      "const": 1
+    },
+    "platform": {
+      "type": "string",
+      "enum": [
+        "linux/amd64",
+        "linux/arm64"
+      ]
+    },
+    "images": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "type": "string",
+        "maxLength": 255,
+        "pattern": "^[a-z0-9-]+$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "ref": {
+            "type": "string",
+            "maxLength": 255,
+            "pattern": "^local\\.mrassistant\\.invalid/[a-z0-9-]+@sha256:[a-f0-9]{64}$"
+          },
+          "sha256": {
+            "type": "string",
+            "maxLength": 255,
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "inputs": {
+            "type": "string",
+            "maxLength": 255,
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "bytes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 17592186044416
+          }
+        },
+        "required": [
+          "ref",
+          "sha256",
+          "inputs",
+          "bytes"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "protocol": {
+      "type": "object",
+      "properties": {
+        "min": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1024
+        },
+        "max": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1024
+        }
+      },
+      "required": [
+        "min",
+        "max"
+      ],
+      "additionalProperties": false
+    },
+    "desktop": {
+      "type": "object",
+      "properties": {
+        "min": {
+          "type": "string",
+          "maxLength": 255,
+          "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+[-a-zA-Z0-9.]*$"
+        },
+        "max": {
+          "type": "string",
+          "maxLength": 255,
+          "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+[-a-zA-Z0-9.]*$"
+        },
+        "gateway": {
+          "type": "object",
+          "properties": {
+            "min": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1024
+            },
+            "max": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1024
+            }
+          },
+          "required": [
+            "min",
+            "max"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "min",
+        "max",
+        "gateway"
+      ],
+      "additionalProperties": false
+    },
+    "storage": {
+      "type": "object",
+      "properties": {
+        "postgres": {
+          "type": "integer",
+          "minimum": 16,
+          "maximum": 16
+        },
+        "workspace": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1
+        },
+        "backup": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1
+        }
+      },
+      "required": [
+        "postgres",
+        "workspace",
+        "backup"
+      ],
+      "additionalProperties": false
+    },
+    "cluster": {
+      "type": "object",
+      "properties": {
+        "minimum": {
+          "type": "string",
+          "maxLength": 255,
+          "pattern": "^1\\.\\d+$"
+        },
+        "rehearsal": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 255,
+            "pattern": "^[a-z0-9.+-]+$"
+          },
+          "maxItems": 32,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "minimum",
+        "rehearsal"
+      ],
+      "additionalProperties": false
+    },
+    "schema": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 999
+    },
+    "migrations": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "type": "string",
+        "maxLength": 255,
+        "pattern": "^[0-9]+$"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "maxLength": 255,
+        "pattern": "^[0-9a-f]{64}$"
+      }
+    },
+    "templates": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "type": "string",
+        "maxLength": 255,
+        "pattern": "^[a-zA-Z0-9._/-]+$"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "maxLength": 255,
+        "pattern": "^[0-9a-f]{64}$"
+      }
+    },
+    "source": {
+      "type": "string",
+      "maxLength": 255,
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "revision": {
+      "type": "string",
+      "maxLength": 255,
+      "pattern": "^(git:[0-9a-f]{40}(?:[0-9a-f]{24})?|sha256:[0-9a-f]{64})$"
+    },
+    "buildkit": {
+      "type": "string",
+      "maxLength": 255,
+      "pattern": "^[a-zA-Z0-9 +._/@:-]+$"
+    },
+    "python": {
+      "type": "string",
+      "maxLength": 255,
+      "pattern": "^[0-9.]+$"
+    },
+    "features": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "maxLength": 255,
+        "pattern": "^[a-z0-9-]+$"
+      },
+      "maxItems": 32,
+      "uniqueItems": true
+    }
+  },
+  "required": [
+    "version",
+    "format",
+    "platform",
+    "images",
+    "protocol",
+    "desktop",
+    "storage",
+    "cluster",
+    "schema",
+    "migrations",
+    "templates",
+    "source",
+    "revision",
+    "buildkit",
+    "python",
+    "features"
+  ],
+  "additionalProperties": false,
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

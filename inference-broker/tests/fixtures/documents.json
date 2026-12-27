@@ -1,0 +1,249 @@
+{
+  "revision": "e0b477ae7319045c7576e7c292e77bcb19e1d688",
+  "sync": [
+    {
+      "client": "BrokerClient",
+      "path": "/v1/messages",
+      "headers": {
+        "X-Claude-Code-Token": "operator-fixture"
+      },
+      "request": {
+        "model": "claude-sonnet-4-6",
+        "system": "Identify the theme.",
+        "messages": [
+          {
+            "role": "user",
+            "content": "This synthetic work is about winter migration."
+          }
+        ],
+        "max_tokens": 256,
+        "drexpert_effort": "high",
+        "app": "mrscribe",
+        "purpose": "qc_decompose"
+      },
+      "response": {
+        "model": "claude-sonnet-4-6",
+        "content": [
+          {
+            "type": "thinking",
+            "thinking": "omitted"
+          },
+          {
+            "type": "text",
+            "text": "Migration"
+          },
+          {
+            "type": "text",
+            "text": "Additional text"
+          }
+        ],
+        "usage": {
+          "input_tokens": 25,
+          "output_tokens": 3
+        }
+      },
+      "first_text": "Migration",
+      "error": {
+        "status": 429,
+        "body": {
+          "error": "busy"
+        }
+      }
+    },
+    {
+      "client": "LlmClient",
+      "path": "/v1/messages",
+      "headers": {
+        "Authorization": "Bearer fixture"
+      },
+      "request": {
+        "model": "claude-sonnet-4-6",
+        "system": "Identify the theme.",
+        "messages": [
+          {
+            "role": "user",
+            "content": "This synthetic work is about winter migration."
+          }
+        ],
+        "max_tokens": 256,
+        "drexpert_effort": "high",
+        "app": "drexpert",
+        "purpose": "themes",
+        "temperature": 0.1
+      },
+      "response": {
+        "model": "claude-sonnet-4-6",
+        "content": [
+          {
+            "type": "thinking",
+            "thinking": "omitted"
+          },
+          {
+            "type": "text",
+            "text": "Migration"
+          },
+          {
+            "type": "text",
+            "text": "Additional text"
+          }
+        ],
+        "usage": {
+          "input_tokens": 25,
+          "output_tokens": 3
+        }
+      },
+      "first_text": "Migration",
+      "error": {
+        "status": 503,
+        "body": {
+          "error": "unavailable"
+        }
+      }
+    }
+  ],
+  "keyed": {
+    "path": "/v1/jobs",
+    "headers": {
+      "Idempotency-Key": "8a674754-8026-4eb6-ab19-2ac0cf28aec3",
+      "Authorization": "Bearer fixture"
+    },
+    "preflight": {
+      "path": "/v1/jobs/route_8a674754-8026-4eb6-ab19-2ac0cf28aec3",
+      "status": 404,
+      "body": {
+        "durable_jobs": true
+      }
+    },
+    "request": {
+      "model": "claude-sonnet-4-6",
+      "system": "Identify the theme.",
+      "messages": [
+        {
+          "role": "user",
+          "content": "This synthetic work is about winter migration."
+        }
+      ],
+      "max_tokens": 256,
+      "drexpert_effort": "high",
+      "app": "drexpert",
+      "purpose": "themes",
+      "priority": "high",
+      "work_id": "362e4196-d5c4-48a8-9980-22311b28d352"
+    },
+    "ack": {
+      "job_id": "route_8a674754-8026-4eb6-ab19-2ac0cf28aec3"
+    },
+    "exact_repost": {
+      "job_id": "route_8a674754-8026-4eb6-ab19-2ac0cf28aec3"
+    },
+    "changed_body": 409,
+    "polls": [
+      {
+        "status": "queued",
+        "execution": {
+          "provider": "codex",
+          "model": "fixture-codex",
+          "effort": "low"
+        }
+      },
+      {
+        "status": "running",
+        "execution": {
+          "provider": "codex",
+          "model": "fixture-codex",
+          "effort": "low"
+        }
+      },
+      {
+        "status": "ended",
+        "execution": {
+          "provider": "codex",
+          "model": "fixture-codex",
+          "effort": "low"
+        },
+        "message": {
+          "model": "fixture-codex",
+          "content": [
+            {
+              "type": "thinking",
+              "thinking": "omitted"
+            },
+            {
+              "type": "text",
+              "text": "Migration"
+            },
+            {
+              "type": "text",
+              "text": "Additional text"
+            }
+          ],
+          "usage": {
+            "input_tokens": 25,
+            "output_tokens": 3
+          }
+        }
+      }
+    ],
+    "failure": {
+      "status": "error",
+      "error": "Synthetic failure",
+      "execution": {
+        "provider": "codex",
+        "model": "fixture-codex",
+        "effort": "low"
+      },
+      "failure": {
+        "disposition": "unknown",
+        "code": "timeout",
+        "input_tokens": null,
+        "output_tokens": null
+      }
+    }
+  },
+  "unkeyed": {
+    "path": "/v1/jobs",
+    "headers": {},
+    "request": {
+      "model": "claude-sonnet-4-6",
+      "system": "Identify the theme.",
+      "messages": [
+        {
+          "role": "user",
+          "content": "This synthetic work is about winter migration."
+        }
+      ],
+      "max_tokens": 256,
+      "drexpert_effort": "high",
+      "app": "drexpert",
+      "purpose": "themes",
+      "priority": "low"
+    },
+    "ack": {
+      "job_id": "legacy-fixture"
+    },
+    "poll": {
+      "status": "ended",
+      "message": {
+        "model": "claude-sonnet-4-6",
+        "content": [
+          {
+            "type": "thinking",
+            "thinking": "omitted"
+          },
+          {
+            "type": "text",
+            "text": "Migration"
+          },
+          {
+            "type": "text",
+            "text": "Additional text"
+          }
+        ],
+        "usage": {
+          "input_tokens": 25,
+          "output_tokens": 3
+        }
+      }
+    }
+  }
+}

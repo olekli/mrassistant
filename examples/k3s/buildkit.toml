@@ -1,0 +1,13 @@
+[worker.oci]
+  enabled = true
+  max-parallelism = 2
+  reservedSpace = "6GB"
+  maxUsedSpace = "18GB"
+  minFreeSpace = "5GB"
+[worker.containerd]
+  enabled = false
+
+# If your distribution's loopback resolver is unreachable from the builder,
+# specify your network's actual recursive resolver. Do not copy this example.
+# [dns]
+#   nameservers = ["192.168.10.1"]

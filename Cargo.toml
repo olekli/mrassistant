@@ -1,0 +1,99 @@
+[package]
+name = "mrassistant"
+default-run = "mrassistant"
+version = "0.2.0-rc.1"
+edition = "2024"
+rust-version = "1.88"
+description = "Context-specific mail, tasks and interactive sessions"
+repository = "https://codeberg.org/okl/mrassistant"
+license = "Apache-2.0"
+publish = false
+include = ["/src/**", "/examples/pilot/**", "/examples/prototype/**", "/README.md", "/NOTICE", "/LICENSE", "!**/__pycache__/**", "!**/*.pyc"]
+
+[dependencies]
+toml_edit = { version = "0.25", default-features = false, features = ["parse"] }
+anyhow = "1"
+clap = { version = "4.6", features = ["derive", "env"] }
+rustix = { version = "1", features = ["fs", "stdio", "termios", "process"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tempfile = "3"
+quick-xml = { version = "0.37", features = ["serialize"] }
+base64 = "0.22"
+url = "2.5"
+sha2 = "0.10"
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+uuid = { version = "1", features = ["v4"] }
+unicode-segmentation = { version = "1", optional = true }
+unicode-width = { version = "0.2", optional = true }
+regex = { version = "1.12", optional = true }
+signal-hook = { version = "0.3", optional = true }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std"], optional = true }
+yaml_serde = { version = "0.10.7", optional = true }
+shlex = { version = "2", optional = true }
+
+tokio = { version = "1.50", features = ["rt-multi-thread","macros","net","fs","io-util","sync","time","signal","process"], optional = true }
+tokio-rustls = { version = "0.26", default-features = false, features = ["tls12"], optional = true }
+tokio-util = { version = "0.7", features = ["io"], optional = true }
+tokio-tungstenite = { version = "0.27", default-features = false, features = ["handshake"], optional = true }
+rustls-native-certs = { version = "0.8", optional = true }
+reqwest = { version = "0.12.28", default-features = false, features = ["rustls-tls-native-roots-no-provider", "stream", "json"], optional = true }
+futures-util = { version = "0.3", features = ["sink"], optional = true }
+bytes = { version = "1", optional = true }
+hyper = { version = "1", features = ["http1","server"], optional = true }
+hyper-util = { version = "0.1", features = ["tokio"], optional = true }
+http-body-util = { version = "0.1", optional = true }
+jsonwebtoken = { version = "9.3.1", default-features = false, optional = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+security-framework = { version = "3.7", optional = true }
+
+[lib]
+name = "mrassistant_transport"
+path = "src/transport/lib.rs"
+
+[[bin]]
+name = "mrassistant"
+path = "src/main.rs"
+required-features = ["reader"]
+
+[[bin]]
+name = "mrassistant-gateway"
+path = "src/transport/main.rs"
+required-features = ["gateway"]
+
+[features]
+default = ["prototype"]
+transport = ["uuid/serde","dep:tokio","dep:tokio-util","dep:tokio-rustls","dep:tokio-tungstenite","dep:rustls","rustls/tls12","dep:reqwest","dep:futures-util","dep:bytes"]
+gateway = ["transport","dep:hyper","dep:hyper-util","dep:http-body-util","dep:jsonwebtoken"]
+desktop = ["reader","transport","dep:rustls-native-certs","dep:security-framework"]
+prototype = ["reader", "desktop"]
+reader = ["dep:crossterm", "dep:ratatui", "dep:regex", "dep:unicode-segmentation", "dep:unicode-width", "dep:yaml_serde", "dep:shlex", "uuid/serde", "toml_edit/display"]
+prototype-server = ["reader", "dep:postgres", "dep:r2d2_postgres", "dep:scheduled-thread-pool", "dep:signal-hook", "dep:rustls"]
+
+[dependencies.crossterm]
+version = "0.28"
+# tmux swaps can deliver SIGWINCH and input simultaneously. Level-triggered
+# polling keeps the keystroke readable after servicing a resize.
+features = ["use-dev-tty"]
+optional = true
+
+[dependencies.ratatui]
+version = "0.29"
+default-features = false
+features = ["crossterm", "unstable-rendered-line-info"]
+optional = true
+
+[dependencies.postgres]
+version = "0.19"
+features = ["with-uuid-1", "with-serde_json-1"]
+optional = true
+
+[dependencies.r2d2_postgres]
+version = "0.18"
+optional = true
+
+# r2d2 allows 0.2.8, whose parking_lot dependency requires Rust 1.95.
+[dependencies.scheduled-thread-pool]
+version = "=0.2.7"
+optional = true

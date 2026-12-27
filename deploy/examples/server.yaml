@@ -1,0 +1,50 @@
+# Example output of mractl init. Never copy installation identity or keys.
+# Substitute your node, networks and two private DNS names at init time.
+# Use the operator commands to stage accounts and optional services.
+version: 1
+profile: server
+cluster:
+  kubeconfig: /etc/rancher/k3s/k3s.yaml
+  context: default
+  storageClass: mrassistant-retained
+  podCIDR: 10.42.0.0/16
+  serviceCIDR: 10.43.0.0/16
+  dns: 10.43.0.10
+  api: 192.168.10.20
+  apiPort: 6443
+  gateway: 10.43.0.80
+  frontend: 10.43.0.81
+node:
+  name: mra-server
+  address: 192.168.10.20
+  timezone: Etc/UTC
+desktop:
+  origin: https://assistant.test
+  issuer: https://login.test
+  identity: bundled
+  issuerIP: 10.43.0.81
+  frontendAccess: private
+  peers: []
+  tls: generated
+mail:
+  primary: disabled
+  writeSeen: false
+  smtp: disabled
+  extra: []
+  emailMe: false
+  fetchmail: disabled
+models:
+  background: 'off'
+  embeddings: disabled
+sessions:
+  providers: []
+  capacity: 2
+  launchHold: true
+git:
+  mode: disabled
+storage:
+  stateGiB: 2
+  identityGiB: 1
+  mailGiB: 4
+  filesGiB: 2
+strictContexts: []

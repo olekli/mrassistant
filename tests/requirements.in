@@ -1,0 +1,9 @@
+# Python 3.12 on Linux. Browser automation lives on the disposable desktop.
+argon2-cffi==25.1.0
+cryptography==51.0.1
+jsonschema==4.26.0
+PyYAML==6.0.5
+requests==2.34.2
+websocket-client==1.9.2
+websockets==13.1
+ruff==0.17.8

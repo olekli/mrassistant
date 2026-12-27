@@ -1,0 +1,241 @@
+openapi: 3.1.0
+info:
+  title: Inference broker
+  version: 1.1.0
+  description: >
+    One synchronous inference per invocation. An attempt ID correlates the
+    persisted caller receipt and does not provide server-side deduplication.
+    A missing or unreadable response is an unknown outcome.
+servers:
+- url: https://inference-broker.mrassistant-state.svc:8443
+security: [{client: []}]
+paths:
+  /health:
+    get:
+      operationId: health
+      security: []
+      responses:
+        '200': {description: Process is listening}
+  /ready:
+    get:
+      operationId: ready
+      security: []
+      responses:
+        '200': {description: Policy and credentials loaded locally}
+  /v1/capabilities:
+    get:
+      operationId: capabilities
+      responses:
+        '200':
+          description: Only the authenticated application's activities
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [version, policy_revision, max_request_bytes, activities]
+                additionalProperties: false
+                properties:
+                  version: {const: 1}
+                  policy_revision: {$ref: '#/components/schemas/Identifier'}
+                  max_request_bytes: {const: 524288}
+                  activities:
+                    type: object
+                    additionalProperties: {$ref: '#/components/schemas/Route'}
+        '401': {$ref: '#/components/responses/Error'}
+  /v1/infer:
+    post:
+      operationId: infer
+      description: >
+        With gdpr-strict true, the configured route must have explicit operator
+        approval for its exact provider, region and model. Otherwise the broker
+        returns HTTP 403 with error denied and disposition not_dispatched.
+        No fallback model is selected.
+      requestBody:
+        required: true
+        description: UTF-8 encoded JSON up to 524288 bytes
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Request'}
+      responses:
+        '200':
+          description: Validated output with attempt receipt
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/Receipt'}
+                - type: object
+                  properties:
+                    disposition: {const: completed}
+                    error: {type: 'null'}
+                    actual_model: {type: string}
+                    result: {type: [object, string]}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '413': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/Error'}
+        '502': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+        '504': {$ref: '#/components/responses/Error'}
+components:
+  securitySchemes:
+    client: {type: http, scheme: bearer}
+  responses:
+    Error:
+      description: >
+        Use disposition and error together. Only not_dispatched or an explicit
+        rejection before generation is safe for routine retries. Use a fresh
+        UUID, obey retry_after in seconds and retain any billable usage.
+      content:
+        application/json:
+          schema:
+            oneOf:
+            - type: object
+              additionalProperties: false
+              required: [attempt_id, disposition, error]
+              properties:
+                attempt_id: {type: [string, 'null'], format: uuid}
+                disposition: {const: not_dispatched}
+                error: {type: string}
+            - allOf:
+              - {$ref: '#/components/schemas/Receipt'}
+              - type: object
+                properties:
+                  disposition: {enum: [not_dispatched, rejected, invalid_output, unknown]}
+                  error: {type: string}
+                  result: {type: 'null'}
+  schemas:
+    Identifier:
+      type: string
+      pattern: '^[a-zA-Z0-9._-]{1,64}$'
+    Request:
+      type: object
+      additionalProperties: false
+      required: [attempt_id, activity, system, input, output]
+      properties:
+        attempt_id: {type: string, format: uuid, description: New RFC 4122 UUIDv4 per attempt}
+        activity: {$ref: '#/components/schemas/Identifier'}
+        gdpr-strict:
+          type: boolean
+          default: false
+          description: Require a route approved for strict requests under the active policy.
+        system: {type: string, minLength: 1, description: Up to 16384 UTF-8 bytes}
+        input: {type: string, minLength: 1, description: Up to 393216 UTF-8 bytes}
+        output:
+          oneOf:
+          - type: object
+            additionalProperties: false
+            required: [type]
+            properties:
+              type: {const: text}
+          - type: object
+            additionalProperties: false
+            required: [type, schema]
+            properties:
+              type: {const: json_schema}
+              schema:
+                description: >
+                  Closed object root, all properties required exactly once.
+                  Up to 32768 bytes, 256 nodes and 12 nested levels.
+                  No references. A nullable child has a two-element type
+                  array ending in null. Arrays contain at most 1024 elements.
+                allOf:
+                - {$ref: '#/components/schemas/Node'}
+                - type: object
+                  properties:
+                    type: {const: object}
+    Node:
+      type: object
+      required: [type]
+      additionalProperties: false
+      properties:
+        type:
+          oneOf:
+          - enum: [object, array, string, integer, number, boolean]
+          - type: array
+            minItems: 2
+            maxItems: 2
+            prefixItems:
+            - enum: [object, array, string, integer, number, boolean]
+            - {const: 'null'}
+        properties:
+          type: object
+          minProperties: 1
+          maxProperties: 64
+          additionalProperties: {$ref: '#/components/schemas/Node'}
+        additionalProperties: {const: false}
+        required:
+          type: array
+          uniqueItems: true
+          items: {type: string}
+        items: {$ref: '#/components/schemas/Node'}
+        enum:
+          type: array
+          uniqueItems: true
+          minItems: 1
+          maxItems: 256
+          items: {type: string}
+      allOf:
+      - if:
+          properties: {type: {enum: [object, [object, 'null']]}}
+        then:
+          required: [properties, additionalProperties, required]
+          maxProperties: 4
+        else:
+          if:
+            properties: {type: {enum: [array, [array, 'null']]}}
+          then:
+            required: [items]
+            maxProperties: 2
+          else:
+            if:
+              properties: {type: {enum: [string, [string, 'null']]}}
+            then:
+              propertyNames: {enum: [type, enum]}
+            else: {maxProperties: 1}
+    Route:
+      type: object
+      required: [provider, region, model, effort, max_output_tokens, output, disabled, gdpr-strict]
+      additionalProperties: false
+      properties:
+        provider: {const: mistral}
+        region: {const: eu}
+        model: {type: string}
+        effort: {enum: [low, medium, high, none]}
+        max_output_tokens: {type: integer, minimum: 1, maximum: 32768}
+        output: {enum: [text, json_schema]}
+        disabled: {type: boolean}
+        gdpr-strict:
+          type: boolean
+          description: >
+            Indicates operator approval of this model at this provider and
+            region for strict requests. The disabled flag applies independently.
+    Usage:
+      type: [object, 'null']
+      additionalProperties: false
+      required: [input_tokens, cached_input_tokens, cache_write_input_tokens, output_tokens, reasoning_output_tokens, total_tokens]
+      properties:
+        input_tokens: {type: integer, minimum: 0}
+        cached_input_tokens: {type: [integer, 'null'], minimum: 0, description: Null when unreported. Estimates discount confirmed cache hits only.}
+        cache_write_input_tokens: {type: [integer, 'null'], minimum: 0}
+        output_tokens: {type: integer, minimum: 0}
+        reasoning_output_tokens: {type: [integer, 'null'], minimum: 0}
+        total_tokens: {type: integer, minimum: 0}
+    Receipt:
+      type: object
+      required: [attempt_id, disposition, error, route, policy_revision, actual_model, elapsed_ms, retry_after, result, usage, estimated_cost_nanos, price_revision]
+      additionalProperties: false
+      properties:
+        attempt_id: {type: string, format: uuid}
+        disposition: {enum: [completed, not_dispatched, rejected, invalid_output, unknown]}
+        error: {type: [string, 'null']}
+        retry_after: {type: [integer, 'null'], minimum: 1, maximum: 86400}
+        route: {$ref: '#/components/schemas/Route'}
+        policy_revision: {$ref: '#/components/schemas/Identifier'}
+        actual_model: {type: [string, 'null']}
+        elapsed_ms: {type: integer, minimum: 0}
+        result: {type: [object, string, 'null']}
+        usage: {$ref: '#/components/schemas/Usage'}
+        estimated_cost_nanos: {type: [integer, 'null'], minimum: 0, description: Estimated USD in billionths}
+        price_revision: {type: [string, 'null']}

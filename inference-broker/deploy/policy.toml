@@ -1,0 +1,74 @@
+# Policy changes require a new revision and a controlled rollout.
+revision = "pilot-2026-12-19.2"
+price_revision = "mistral-2026-12-19"
+listen = "0.0.0.0:8443"
+certificate_file = "/run/tls/tls.crt"
+private_key_file = "/run/tls/tls.key"
+mistral_key_file = "/run/provider/api-key"
+
+# Example operator approval for strict requests. Review the actual account
+# and data handling before deployment. An absent or empty list approves none.
+gdpr_strict = [{ provider = "mistral", region = "eu", model = "mistral-large-4-0" }]
+
+# USD nanodollars per token. EU regional basis points apply once.
+[prices.mistral-large-4-0]
+input_nanos = 700
+cached_nanos = 70
+output_nanos = 2100
+region_bps = 11000
+
+[applications.mrassistant]
+credential_file = "/run/clients/mrassistant"
+providers = ["mistral"]
+regions = ["eu"]
+models = ["mistral-large-4-0"]
+max_in_flight = 2
+
+[applications.mrassistant.activities.mail_classify]
+provider = "mistral"
+region = "eu"
+model = "mistral-large-4-0"
+effort = "low"
+max_output_tokens = 4096
+
+[applications.mrassistant.activities.mail_summary]
+provider = "mistral"
+region = "eu"
+model = "mistral-large-4-0"
+effort = "low"
+max_output_tokens = 4096
+
+[applications.mrassistant.activities.order_extract]
+provider = "mistral"
+region = "eu"
+model = "mistral-large-4-0"
+effort = "low"
+max_output_tokens = 8192
+
+[applications.mrassistant.activities.thread_summary]
+provider = "mistral"
+region = "eu"
+model = "mistral-large-4-0"
+effort = "low"
+max_output_tokens = 4096
+
+[applications.mrassistant.activities.task_update]
+provider = "mistral"
+region = "eu"
+model = "mistral-large-4-0"
+effort = "low"
+max_output_tokens = 4096
+
+[applications.mrassistant.activities.project_assign]
+provider = "mistral"
+region = "eu"
+model = "mistral-large-4-0"
+effort = "low"
+max_output_tokens = 4096
+
+[applications.mrassistant.activities.reply_draft]
+provider = "mistral"
+region = "eu"
+model = "mistral-large-4-0"
+effort = "low"
+max_output_tokens = 4096

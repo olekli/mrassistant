@@ -1,0 +1,14 @@
+# Example for a dedicated IPv4 single-node K3s machine only.
+# Keep local cluster traffic. Add any additional cluster ports used at your site.
+# Before enabling a remote frontend, set the exact private client range, e.g.
+#   iifname "wg0" ip saddr 192.168.10.0/24 tcp dport 443 return
+# immediately above the final drop. Apply via the host's existing firewall.
+table inet mrassistant_host {
+    chain input {
+        type filter hook input priority -100; policy accept;
+        iifname { "lo", "cni0", "flannel.1" } return
+        udp dport 8472 drop
+        tcp dport { 2379, 2380, 6443, 10250 } drop
+        tcp dport 443 drop
+    }
+}

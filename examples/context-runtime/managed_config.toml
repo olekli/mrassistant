@@ -1,0 +1,51 @@
+# Trial policy. The organization may enforce additional settings.
+active_model = "mistral-large-4-0"
+enable_telemetry = false
+enable_otel = false
+enable_update_checks = false
+enable_connectors = false
+enable_background_processes = false
+enable_subagents = false
+enable_auto_approve = false
+default_approval_policy = "ask"
+# Only the context runtime uses native tools. Network policy operates at pod scope.
+enabled_tools = [
+    "mrassistant_mail_search", "mrassistant_mail_read", "mrassistant_mail_thread",
+    "mrassistant_mail_backfill_status", "mrassistant_mail_backfill", "mrassistant_mail_backfill_cancel",
+    "mrassistant_mail_attachments", "mrassistant_mail_attachment_read",
+    "mrassistant_mail_download_attachment", "mrassistant_mail_download_status",
+    "mrassistant_upload_list", "mrassistant_upload_read",
+    "mrassistant_reply_context", "mrassistant_recipient_notes_propose",
+    "mrassistant_task_list", "mrassistant_task_read", "mrassistant_task_create",
+    "mrassistant_task_update", "mrassistant_draft_create", "mrassistant_draft_list",
+    "mrassistant_draft_read", "mrassistant_draft_edit", "mrassistant_draft_discard",
+    "mrassistant_draft_request_send",
+    "bash", "read_file", "write_file", "search_replace", "grep", "ls",
+    "mrassistant_workspace_import", "mrassistant_workspace_propose_export",
+    "mrassistant_workspace_status", "mrassistant_git_status", "mrassistant_git_diff",
+    "mrassistant_git_checkpoint", "mrassistant_project_list", "mrassistant_project_read",
+    "mrassistant_task_project", "mrassistant_calendar_availability", "mrassistant_calendar_events",
+    "mrassistant_scheduling_windows", "mrassistant_calendar_propose", "mrassistant_ledger_list",
+    "mrassistant_ledger_read", "mrassistant_ledger_propose",
+]
+experimental_enable_remote_plugins = false
+experimental_enable_registry_skills = false
+disabled_skills = ["*"]
+enable_file_autocomplete = false
+experimental_local_runtime_session_api = false
+
+[tools.web_fetch]
+source = "off"
+
+[session_logging]
+enabled = true
+generate_titles = false
+
+[[providers]]
+name = "mistral"
+backend = "mistral"
+api_base = "https://api.eu.mistral.ai/v1"
+preserve_api_base = true
+api_key_env_var = "MISTRAL_API_KEY"
+browser_auth_base_url = "https://console.mistral.ai"
+browser_auth_api_base_url = "https://console.mistral.ai/api"

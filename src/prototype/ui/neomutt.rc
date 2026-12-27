@@ -1,0 +1,27 @@
+# Private, read-only view over a throwaway Maildir. Never source the user's rc.
+set folder=~/Mail
+set spool_file=~/Mail
+set sendmail=/bin/false
+set editor=/bin/false
+set mailcap_path=/dev/null
+set shell=/bin/sh
+set read_only=yes mark_old=no quit=yes wait_key=no
+set sleep_time=0 wrap_search=yes
+set pager_read_delay=32767 pager_stop=yes
+set pipe_decode=no pipe_split=no
+set help=no tilde=no
+ignore *
+unignore From: To: Cc: Date: Subject: X-Trial: X-Action: X-Input: X-Context: X-Policy: X-Task: X-Note: X-Summary: X-Thread:
+hdr_order From: To: Cc: Date: Subject: X-Trial: X-Action: X-Input: X-Context: X-Policy: X-Task: X-Note: X-Summary: X-Thread:
+bind index q quit
+macro pager q '<exit><quit>'
+macro pager Q '<exit><quit>'
+bind index,pager m noop
+bind index,pager g noop
+bind index,pager f noop
+bind index,pager R noop
+bind index,pager ! noop
+bind index,pager c noop
+bind index,pager | noop
+bind index,pager j next-undeleted
+bind index,pager k previous-undeleted

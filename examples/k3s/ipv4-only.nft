@@ -1,0 +1,13 @@
+# Additional table for dedicated, IPv4-only K3s with the cni0 Linux bridge.
+# Apply before starting K3s. Match by bridge name so no live interface is needed.
+# Filter both local delivery and forwarding, including link-local neighbor discovery.
+table bridge mrassistant_ipv4 {
+    chain from_pods {
+        type filter hook prerouting priority -300; policy accept;
+        meta ibrname "cni0" ether type ip6 counter drop
+    }
+    chain to_pods {
+        type filter hook output priority -300; policy accept;
+        meta obrname "cni0" ether type ip6 counter drop
+    }
+}

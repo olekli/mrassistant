@@ -1,0 +1,14 @@
+[Unit]
+Description=mrassistant dedicated K3s node firewall
+After=nftables.service
+Before=k3s.service
+
+[Service]
+Type=oneshot
+ExecStartPre=/usr/sbin/nft -c -f /etc/mrassistant/host.nft
+ExecStart=/usr/sbin/nft -f /etc/mrassistant/host.nft
+RemainAfterExit=true
+NoNewPrivileges=true
+ProtectHome=true
+ProtectSystem=strict
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW

@@ -1,0 +1,340 @@
+[
+  {
+    "slug": "winter-proof",
+    "subject": "Winter catalogue — last proof before the print run",
+    "todo": {
+      "title": "Approve the winter catalogue cover",
+      "priority": 1,
+      "deadline": "2026-12-17",
+      "scheduled": "2026-12-17T15:00:00",
+      "completed": false,
+      "note": "Check the blue spine on a printed copy. Ask for six extra copies for the contributors."
+    },
+    "messages": [
+      {
+        "from": "Inés Velin <ines@foldline.example>",
+        "date": "2026-12-14T09:18:00+01:00",
+        "body": "Can you sign off on the catalogue cover by Thursday afternoon?\n\nWe have two blues to choose from. On the screen there's hardly any difference, but the darker ink takes a while to dry on this stock.\n\nI'll send a paper proof round tomorrow.\n\n-- \nInés Velin\nFoldline Press",
+        "seen": true,
+        "review": "needs-reply"
+      },
+      {
+        "from": "Marlowe Fenn <marlowe@foldline.example>",
+        "date": "2026-12-15T16:07:00+01:00",
+        "body": "I left both proofs in the flat drawer behind reception.\n\nThe lighter one has a small pencil dot in the bottom left corner.\n\n> I'll send a paper proof round tomorrow.",
+        "seen": true,
+        "review": "acknowledge"
+      },
+      {
+        "from": "Inés Velin <ines@foldline.example>",
+        "cc": "Marlowe Fenn <marlowe@foldline.example>",
+        "date": "2026-12-17T10:52:00+01:00",
+        "body": "The spine is now 8 mm wide and the type is centred.\n\nI updated the cover file at https://proofs.foldline.example/winter/cover-v4.pdf. The paper samples are still good for checking the ink.\n\n> The lighter one has a small pencil dot in the bottom left corner.\n>\n>> I'll send a paper proof round tomorrow.",
+        "seen": true
+      },
+      {
+        "from": "Inés Velin <ines@foldline.example>",
+        "date": "2026-12-17T14:36:00+01:00",
+        "body": "The press is free at *16:00* today. Which blue should we run?\n\nA one-word reply is fine. If you want more than 180 copies, please tell me before I cut the paper.\n\n-- \nInés\nproduction@foldline.example"
+      }
+    ]
+  },
+  {
+    "slug": "werkstattabend",
+    "subject": "Saalwechsel für den Werkstattabend am Freitag",
+    "todo": {
+      "title": "Wegweiser für den neuen Saal drucken",
+      "priority": 2,
+      "deadline": "2026-12-18",
+      "scheduled": "2026-12-18T10:30:00",
+      "completed": false,
+      "note": "Zwei Pfeile für den Hof, ein Schild an der alten Tür. Den Aufzug erwähnen."
+    },
+    "messages": [
+      {
+        "from": "Leonie Brück <leonie@lichthof.example>",
+        "date": "2026-12-15T11:24:00+01:00",
+        "body": "Wir müssen am Freitag in den Saal über der alten Buchbinderei ausweichen.\n\nIn der Halle wird die Heizung repariert. Kannst du die Wegweiser neu drucken? Ich ändere den Hinweis auf der Website.\n\nViele Grüße\nLeonie",
+        "seen": true,
+        "review": "needs-action"
+      },
+      {
+        "from": "Hausdienst Lichthof <hausdienst@lichthof.example>",
+        "cc": "Leonie Brück <leonie@lichthof.example>",
+        "date": "2026-12-16T17:43:00+01:00",
+        "body": "Der Aufzug am Nordtor fährt direkt in den ersten Stock.\n\nDie Treppe im Hof ist bis 22 Uhr offen. Wer danach noch abbaut, bekommt einen Schlüssel an der Pforte.\n\n> Wir müssen am Freitag in den Saal über der alten Buchbinderei ausweichen.",
+        "seen": true
+      },
+      {
+        "from": "Leonie Brück <leonie@lichthof.example>",
+        "date": "2026-12-17T13:48:00+01:00",
+        "body": "Bitte „Saal 1.12“ auf die Schilder schreiben. So steht es auch an der Tür.\n\nDen Lageplan findest du unter https://lichthof.example/haus/plan. Danke!"
+      }
+    ]
+  },
+  {
+    "slug": "roof-garden",
+    "subject": "First frost on the roof",
+    "messages": [
+      {
+        "from": "Sølvi Nær <solvi@highbeds.example>",
+        "date": "2026-12-17T13:17:00+01:00",
+        "body": "The kale survived. The watering can didn't.\n\nI put three photos in the garden album in case you want one for the January newsletter.\n\nhttps://highbeds.example/photos/december\n\nS."
+      }
+    ]
+  },
+  {
+    "slug": "ferry-pass",
+    "subject": "Friday ferry pass",
+    "messages": [
+      {
+        "from": "North Cut Ferries <tickets@northcut.example>",
+        "date": "2026-12-11T08:03:00+01:00",
+        "body": "Your bicycle and passenger booking is confirmed for 18 December.\n\nOutbound  08:40  Mill Steps to East Bank\nReturn    17:20  East Bank to Mill Steps\n\nShow booking NC-218 at the ramp. No printout required.",
+        "seen": true,
+        "review": "acknowledge"
+      },
+      {
+        "from": "North Cut Ferries <service@northcut.example>",
+        "date": "2026-12-17T12:06:00+01:00",
+        "body": "Friday's 08:40 sailing will leave from the lower ramp.\n\nAllow an extra five minutes if you're bringing a bicycle. The return sailing is unchanged.\n\n> Outbound  08:40  Mill Steps to East Bank"
+      }
+    ]
+  },
+  {
+    "slug": "press-bearing",
+    "subject": "Parts order 6812 / replacement bearings for the tabletop press",
+    "todo": {
+      "title": "Fit the replacement press bearings",
+      "priority": 3,
+      "deadline": "2026-12-22",
+      "scheduled": "2026-12-21T09:00:00",
+      "completed": false,
+      "note": "Keep the old pair in a labelled bag until we've tested the rollers."
+    },
+    "messages": [
+      {
+        "from": "Tern Parts <orders@ternparts.example>",
+        "date": "2026-12-10T09:55:00+01:00",
+        "body": "Order 6812 is packed and ready for collection by the courier.\n\n2 × sealed roller bearing, 12 mm\n1 × spacer kit\n\nWe put both bearings in the same paper sleeve. The spacers are in a small envelope under the packing slip.",
+        "seen": true,
+        "review": "needs-action"
+      },
+      {
+        "from": "Dispatch at Tern <dispatch@ternparts.example>",
+        "date": "2026-12-14T14:02:00+01:00",
+        "body": "The parcel is on its way under reference TC-6812-1.\n\nTrack it at https://parcel.littletern.example/TC-6812-1.\n\n-- \nTern Parts · Dispatch",
+        "seen": true,
+        "review": "acknowledge"
+      },
+      {
+        "from": "Oskar Mirl <oskar@lichthof.example>",
+        "date": "2026-12-17T11:39:00+01:00",
+        "body": "The bearings arrived this morning. I've put them in the top drawer.\n\nWe have the bench to ourselves on Monday until lunch.\n\n> The spacers are in a small envelope under the packing slip."
+      }
+    ]
+  },
+  {
+    "slug": "sunday-table",
+    "subject": "How many places on Sunday?",
+    "messages": [
+      {
+        "from": "Maëlle Vair <maelle@longtable.example>",
+        "date": "2026-12-16T19:21:00+01:00",
+        "body": "I'm counting fourteen for lunch, including the two new volunteers.\n\nDid we ever hear back from the pair who helped us move the shelves?",
+        "seen": true
+      },
+      {
+        "from": "Rémi Clavelin <remi@longtable.example>",
+        "cc": "Maëlle Vair <maelle@longtable.example>",
+        "date": "2026-12-17T11:11:00+01:00",
+        "body": "Both can make it, so that's sixteen. Is there room for a high chair too?\n\n> Did we ever hear back from the pair who helped us move the shelves?"
+      }
+    ]
+  },
+  {
+    "slug": "reader-interviews",
+    "subject": "Winter reader interviews: two possible evenings and a request for a quieter room",
+    "todo": {
+      "title": "Confirm interview slots with the reading group",
+      "priority": 2,
+      "deadline": "2026-12-16",
+      "completed": false,
+      "note": "Offer Tuesday first. Reserve the small room and leave a fifteen-minute break between interviews."
+    },
+    "messages": [
+      {
+        "from": "Ari Norel <ari@turningpages.example>",
+        "date": "2026-12-09T15:28:00+01:00",
+        "body": "Could you pick an evening for the January interviews by next Wednesday?\n\nWe can do Tuesday 12 January or Thursday 14 January. Either way we'd like to start at six.\n\nThanks,\nAri",
+        "seen": true,
+        "review": "needs-reply"
+      },
+      {
+        "from": "Ari Norel <ari@turningpages.example>",
+        "date": "2026-12-11T10:45:00+01:00",
+        "body": "Three people have volunteered so far.\n\nTwo would prefer to come in person. The third is happy with a call.\n\n> We can do Tuesday 12 January or Thursday 14 January.",
+        "seen": true,
+        "review": "acknowledge"
+      },
+      {
+        "from": "Bente Nordviksen <bente@turningpages.example>",
+        "cc": "Ari Norel <ari@turningpages.example>",
+        "date": "2026-12-16T16:35:00+01:00",
+        "body": "Could we use the small room away from the café this time?\n\nThe coffee grinder made the last recording quite hard to follow. I can bring a second microphone.\n\n> Two would prefer to come in person. The third is happy with a call.\n>\n> > We can do Tuesday 12 January or Thursday 14 January."
+      },
+      {
+        "from": "Ari Norel <ari@turningpages.example>",
+        "date": "2026-12-17T09:09:00+01:00",
+        "body": "Tuesday still works for everyone. Can I send out the invitations?\n\nI can keep Thursday in reserve for anyone who can't make the first round.\n\n-- \nAri Norel\nTurning Pages · Readers' group\nwww.turningpages.example"
+      }
+    ]
+  },
+  {
+    "slug": "gallery-walk",
+    "subject": "Notes from the gallery walkthrough",
+    "messages": [
+      {
+        "from": "Yara Ostelin <yara@openframe.example>",
+        "cc": "Visitor team <visitors@openframe.example>, Oskar Mirl <oskar@lichthof.example>",
+        "date": "2026-12-17T08:24:00+01:00",
+        "body": "Two signs need moving and the last bench needs a clearer view of the screen.\n\nHello all,\n\nHere are the notes I promised after our walk on Tuesday. We tried the whole route twice, once in daylight and once with the gallery lights on. The second pass turned up a few things we missed in the morning.\n\n01  From the street\n\nThe hanging sign is easy to spot from the tram stop. Coming from the other direction, the plane trees hide it until you're almost at the door. A small sign in the window would help people arriving on foot.\n\n02  Courtyard entrance\n\nAt present the arrow for the gallery points to the right of the blue door. The gallery entrance is the blue door itself. Moving the arrow to the other side of the frame should be enough.\n\nWe tried a paper copy in both places. The photos are here:\nhttps://openframe.example/walk/entrance?view=pair\n\n03  Welcome desk\n\nThe large-print guide fits in the new holder. When someone takes the last copy, though, the label disappears behind the empty holder. Could we put the label on the front?\n\n04  First room\n\nThe light from the courtyard falls directly across the first three labels at about two. The matt sample stayed legible. The glossy one reflected the windows. I left both samples on the table by the door.\n\n05  Map case\n\nThe little map of the harbour is a favourite. Several people spent a long time in front of it and it was hard to see the caption underneath them. We could repeat the caption in the printed guide.\n\n06  Corridor\n\nThe sign for the lift is visible when leaving the first room, but people coming back from the film miss it. This is the second sign I'd move. There's space on the wall across from the stairwell.\n\n07  Listening station\n\nBoth pairs of headphones worked. The transcript was easy to find. Please keep the _printed_ copy beside the player even when the tablet is out for charging.\n\n08  Film room\n\nThe subtitles are clear from the front two benches. From the last bench, the bottom line disappears behind the rail. Moving that bench half a metre to the left gave us a much better view.\n\nThe short loop is *four* minutes long. That should go in the guide so people know whether they have time to stay.\n\n09  On the way out\n\nThe route back to the desk is clear. One visitor asked if the postcards were for sale because the pile was next to the till. A note saying 'Please take one' would settle that.\n\nI can come back on Monday morning with the paper signs. Send any corrections to walk@openframe.example before then and I'll bring an updated map as well.\n\nThanks again for the extra hour on Tuesday,\nYara\n\n-- \nYara Ostelin\nOpen Frame · Visitor programme\nhttps://openframe.example"
+      }
+    ]
+  },
+  {
+    "slug": "lesesaal",
+    "subject": "Rückgabe der Zeitschriften",
+    "messages": [
+      {
+        "from": "Lesesaal am Kai <ausleihe@lesesaal.example>",
+        "date": "2026-12-16T18:12:00+01:00",
+        "body": "Die drei Hefte sind noch bis Montag, 21. Dezember, für Sie vorgemerkt.\n\nAm Montag schließen wir bereits um 15 Uhr. Danach können Sie die Hefte in den Rückgabekasten am Seiteneingang legen."
+      }
+    ]
+  },
+  {
+    "slug": "swap-stamps",
+    "subject": "Stamps for the neighbourhood swap",
+    "todo": {
+      "title": "Cut a second set of swap stamps",
+      "priority": 4,
+      "completed": false
+    },
+    "messages": [
+      {
+        "from": "Jules Rovan <jules@swaproom.example>",
+        "date": "2026-12-07T12:40:00+01:00",
+        "body": "Can you make another set of the little leaf stamps when you have a spare hour?\n\nThe Saturday group would like to keep a set in their own box. There's no rush.",
+        "seen": true,
+        "review": "needs-action"
+      },
+      {
+        "from": "Jules Rovan <jules@swaproom.example>",
+        "date": "2026-12-08T09:32:00+01:00",
+        "body": "I found a piece of rubber just the right size.\n\nIt's in the envelope marked 'leaves' with a sample print from the old stamps.",
+        "seen": true,
+        "review": "acknowledge"
+      },
+      {
+        "from": "Nika Veldt <nika@swaproom.example>",
+        "date": "2026-12-16T14:57:00+01:00",
+        "body": "The Saturday group voted for ferns, if you haven't started cutting yet.\n\n> The Saturday group would like to keep a set in their own box.",
+        "seen": true
+      }
+    ]
+  },
+  {
+    "slug": "darkroom-receipt",
+    "subject": "Receipt DR-00471 — darkroom supplies",
+    "messages": [
+      {
+        "from": "Silver Tray Co-op <receipts@silvertray.example>",
+        "date": "2026-12-16T12:03:00+01:00",
+        "body": "Payment received for two boxes of satin paper and a set of tongs.\n\nSatin paper, 18 × 24 cm     €38.00\nPrint tongs, set of three    €9.50\nTotal                       €47.50\n\nThank you for supporting the co-op.",
+        "seen": true,
+        "review": "acknowledge"
+      }
+    ]
+  },
+  {
+    "slug": "loan-certificate",
+    "subject": "Insurance certificate for the borrowed frames",
+    "todo": {
+      "title": "File the certificate with the frame loan agreement",
+      "priority": 3,
+      "deadline": "2026-12-18",
+      "completed": false,
+      "note": "Keep the paper copy in the green folder with the signed inventory."
+    },
+    "messages": [
+      {
+        "from": "Noor Vennel <noor@paperarch.example>",
+        "date": "2026-12-14T08:16:00+01:00",
+        "body": "Please add this year's certificate to the loan file before Friday's collection.\n\nThe frame numbers run from PA-16 to PA-24. The certificate is available at https://paperarch.example/loans/frames/certificate.pdf.",
+        "seen": true,
+        "review": "needs-action"
+      },
+      {
+        "from": "Noor Vennel <noor@paperarch.example>",
+        "date": "2026-12-15T09:50:00+01:00",
+        "body": "The signed paper copy went out with the driver this morning.\n\n> The frame numbers run from PA-16 to PA-24.",
+        "seen": true,
+        "review": "acknowledge"
+      }
+    ]
+  },
+  {
+    "slug": "brass-keys",
+    "subject": "Spare workshop keys",
+    "todo": {
+      "title": "Arrange the workshop key handover",
+      "priority": 4,
+      "deadline": "2026-12-15",
+      "completed": true
+    },
+    "messages": [
+      {
+        "from": "Ada Birkelin <ada@lichthof.example>",
+        "date": "2026-12-10T13:05:00+01:00",
+        "body": "Where can I leave the spare workshop keys on Monday?\n\nI'll be passing through the courtyard at about five.",
+        "seen": true,
+        "review": "needs-reply"
+      },
+      {
+        "from": "Ada Birkelin <ada@lichthof.example>",
+        "date": "2026-12-14T17:12:00+01:00",
+        "body": "I handed the keys to the porter in a blue envelope.\n\nThe small brass one is for the cupboard. The larger one opens the side door.",
+        "seen": true,
+        "review": "acknowledge"
+      },
+      {
+        "from": "Hausdienst Lichthof <hausdienst@lichthof.example>",
+        "date": "2026-12-15T08:12:00+01:00",
+        "body": "Both keys are back on the board. Thank you!\n\n> I handed the keys to the porter in a blue envelope.",
+        "seen": true,
+        "review": "acknowledge"
+      }
+    ]
+  },
+  {
+    "slug": "window-table",
+    "subject": "A quiet table near the window",
+    "messages": [
+      {
+        "from": "Café Lanterne <tables@lanterne.example>",
+        "date": "2026-12-08T18:04:00+01:00",
+        "body": "Your table for four is booked for Saturday, 12 December, at 11:30.\n\nWe'll leave space for the pushchair on the aisle side.",
+        "seen": true,
+        "review": "acknowledge"
+      },
+      {
+        "from": "Café Lanterne <tables@lanterne.example>",
+        "date": "2026-12-12T13:40:00+01:00",
+        "body": "We found the red scarf and put it behind the counter.\n\nDrop in any afternoon this week to pick it up.",
+        "seen": true,
+        "review": "acknowledge"
+      }
+    ]
+  }
+]

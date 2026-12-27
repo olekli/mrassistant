@@ -1,0 +1,10 @@
+# Built-in prototype policies. Copy the full file to <pilot>/home/context-policy.toml
+# to customize them, then restart the state service and its workspace.
+# Unlisted contexts use manual triage and the standard mail processor.
+[bestellungen]
+triage = false
+processor = "orders"
+ledger = "orders"
+default_view = "ledger"
+on_update = true
+daily = true

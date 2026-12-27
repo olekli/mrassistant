@@ -1,0 +1,354 @@
+{
+  "type": "object",
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "profile": {
+      "type": "string",
+      "enum": [
+        "local",
+        "server",
+        "existing"
+      ]
+    },
+    "cluster": {
+      "type": "object",
+      "properties": {
+        "kubeconfig": {
+          "type": "string",
+          "maxLength": 255,
+          "pattern": "^/[a-zA-Z0-9_. /-]+$"
+        },
+        "context": {
+          "type": "string",
+          "maxLength": 255,
+          "pattern": "^[A-Za-z0-9_@./:-]+$"
+        },
+        "storageClass": {
+          "type": "string",
+          "maxLength": 255,
+          "pattern": "^[a-z0-9][a-z0-9.-]{0,250}[a-z0-9]$"
+        },
+        "podCIDR": {
+          "type": "string",
+          "maxLength": 255,
+          "pattern": "^[0-9.]+/[0-9]+$"
+        },
+        "serviceCIDR": {
+          "type": "string",
+          "maxLength": 255,
+          "pattern": "^[0-9.]+/[0-9]+$"
+        },
+        "dns": {
+          "type": "string",
+          "maxLength": 255,
+          "pattern": "^[0-9.]+$"
+        },
+        "api": {
+          "type": "string",
+          "maxLength": 255,
+          "pattern": "^[0-9.]+$"
+        },
+        "apiPort": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "gateway": {
+          "type": "string",
+          "maxLength": 255,
+          "pattern": "^[0-9.]+$"
+        },
+        "frontend": {
+          "type": "string",
+          "maxLength": 255,
+          "pattern": "^[0-9.]+$"
+        }
+      },
+      "required": [
+        "kubeconfig",
+        "context",
+        "storageClass",
+        "podCIDR",
+        "serviceCIDR",
+        "dns",
+        "api",
+        "apiPort",
+        "gateway",
+        "frontend"
+      ],
+      "additionalProperties": false
+    },
+    "node": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 255,
+          "pattern": "^[a-z0-9][a-z0-9.-]{0,250}[a-z0-9]$"
+        },
+        "address": {
+          "type": "string",
+          "maxLength": 255,
+          "pattern": "^[0-9.]+$"
+        },
+        "timezone": {
+          "type": "string",
+          "maxLength": 255,
+          "pattern": "^[a-zA-Z0-9_+./-]+$"
+        }
+      },
+      "required": [
+        "name",
+        "address",
+        "timezone"
+      ],
+      "additionalProperties": false
+    },
+    "desktop": {
+      "type": "object",
+      "properties": {
+        "origin": {
+          "type": "string",
+          "maxLength": 255,
+          "pattern": "^https://[a-z0-9.-]+$"
+        },
+        "issuer": {
+          "type": "string",
+          "maxLength": 255,
+          "pattern": "^https://[a-z0-9.-]+$"
+        },
+        "identity": {
+          "type": "string",
+          "enum": [
+            "bundled",
+            "external"
+          ]
+        },
+        "issuerIP": {
+          "type": "string",
+          "maxLength": 255,
+          "pattern": "^[0-9.]+$"
+        },
+        "frontendAccess": {
+          "type": "string",
+          "enum": [
+            "local",
+            "private",
+            "passthrough"
+          ]
+        },
+        "peers": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 255,
+            "pattern": "^[0-9.]+/[0-9]+$"
+          },
+          "maxItems": 16,
+          "uniqueItems": true
+        },
+        "tls": {
+          "type": "string",
+          "enum": [
+            "generated",
+            "supplied"
+          ]
+        }
+      },
+      "required": [
+        "origin",
+        "issuer",
+        "identity",
+        "issuerIP",
+        "frontendAccess",
+        "peers",
+        "tls"
+      ],
+      "additionalProperties": false
+    },
+    "mail": {
+      "type": "object",
+      "properties": {
+        "primary": {
+          "type": "string",
+          "enum": [
+            "disabled",
+            "preview",
+            "active"
+          ]
+        },
+        "writeSeen": {
+          "type": "boolean"
+        },
+        "smtp": {
+          "type": "string",
+          "enum": [
+            "disabled",
+            "enabled"
+          ]
+        },
+        "extra": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 255,
+            "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$"
+          },
+          "maxItems": 32,
+          "uniqueItems": true
+        },
+        "emailMe": {
+          "type": "boolean"
+        },
+        "fetchmail": {
+          "type": "string",
+          "enum": [
+            "disabled",
+            "enabled"
+          ]
+        }
+      },
+      "required": [
+        "primary",
+        "writeSeen",
+        "smtp",
+        "extra",
+        "emailMe",
+        "fetchmail"
+      ],
+      "additionalProperties": false
+    },
+    "models": {
+      "type": "object",
+      "properties": {
+        "background": {
+          "type": "string",
+          "enum": [
+            "off",
+            "broker"
+          ]
+        },
+        "embeddings": {
+          "type": "string",
+          "enum": [
+            "disabled",
+            "enabled"
+          ]
+        }
+      },
+      "required": [
+        "background",
+        "embeddings"
+      ],
+      "additionalProperties": false
+    },
+    "strictContexts": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "maxLength": 255,
+        "pattern": "^[a-z][a-z0-9_-]{0,31}$"
+      },
+      "maxItems": 32,
+      "uniqueItems": true
+    },
+    "sessions": {
+      "type": "object",
+      "properties": {
+        "providers": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "codex",
+              "vibe"
+            ]
+          },
+          "maxItems": 2,
+          "uniqueItems": true
+        },
+        "capacity": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8
+        },
+        "launchHold": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "providers",
+        "capacity",
+        "launchHold"
+      ],
+      "additionalProperties": false
+    },
+    "git": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "disabled",
+            "paused",
+            "review",
+            "automatic"
+          ]
+        }
+      },
+      "required": [
+        "mode"
+      ],
+      "additionalProperties": false
+    },
+    "storage": {
+      "type": "object",
+      "properties": {
+        "stateGiB": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1024
+        },
+        "mailGiB": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8192
+        },
+        "identityGiB": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128
+        },
+        "filesGiB": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8192
+        }
+      },
+      "required": [
+        "stateGiB",
+        "mailGiB",
+        "identityGiB",
+        "filesGiB"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "version",
+    "profile",
+    "cluster",
+    "node",
+    "desktop",
+    "mail",
+    "models",
+    "strictContexts",
+    "sessions",
+    "git",
+    "storage"
+  ],
+  "additionalProperties": false,
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

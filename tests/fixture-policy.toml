@@ -1,0 +1,49 @@
+# Synthetic multi-context fixture used by integration tests.
+[prints]
+update_at = "06:00"
+
+[studio-budget]
+calendar_source = "prints"
+update_at = "06:00"
+
+[studio-class]
+calendar_source = "prints"
+update_at = "06:00"
+
+[studio-other]
+calendar_source = "prints"
+update_at = "06:00"
+
+[bestellungen]
+calendar_source = "prints"
+triage = false
+processor = "orders"
+ledger = "orders"
+default_view = "ledger"
+on_update = true
+daily = true
+update_at = "06:00"
+
+[riverside]
+update_at = "06:00"
+
+[library]
+calendar_source = "prints"
+update_at = "06:00"
+
+[sports]
+calendar_source = "prints"
+update_at = "06:00"
+
+[spare-bin]
+calendar_source = "prints"
+fallback = true
+update_at = "06:00"
+
+[invoices]
+calendar_source = "prints"
+triage = false
+ledger = "invoices"
+default_view = "ledger"
+session = false
+update_at = "06:00"
