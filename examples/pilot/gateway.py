@@ -181,7 +181,9 @@ def _transport(binary, profile, memory, no_browser, prompt):
             finally:
                 worker.stdin.close()
                 try:
-                    worker.wait(timeout=4)
+                    # The transport may need up to 25s to finish an in-flight
+                    # renewal and store its replacement in the OS keyring.
+                    worker.wait(timeout=4 if memory else 27)
                 except subprocess.TimeoutExpired:
                     worker.kill()
                     worker.wait()

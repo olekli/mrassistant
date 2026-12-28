@@ -13,7 +13,7 @@ import time
 import uuid
 
 sys.path.insert(0, str(Path(__file__).parent))
-from exercise import Lab, MARK, read_exact, ticket, wait
+from exercise import MARK, Lab, read_exact, req, ticket, wait
 from fixture import STRACE
 
 
@@ -53,6 +53,102 @@ def launch(stack, lab, home):
     return stack.enter_context(lab.desktop(memory=False, home=home))
 
 
+def offline_start(lab):
+    original = saved(lab)
+    count = lab.idp.rotations
+    lab.issuer.shutdown()
+    lab.issuer.server_close()
+    home = lab.root / "offline"
+    home.mkdir(mode=0o700)
+    # Exit 78 would send the user back to their browser while offline.
+    cmd = ["desktop-transport", "--home", home, "--interactive"]
+    with lab.desktop(cmd, memory=False) as worker:
+        assert worker.wait(timeout=12) not in (0, 78)
+    assert saved(lab) == original and status(lab)["signed_in"]
+    assert lab.idp.rotations == count
+    lab.start_issuer(lab.ports[0], identity=lab.idp)
+    with lab.desktop(cmd, memory=False) as worker:
+        assert worker.stdout.readline()
+        assert "result" in lab.rpc("changes", home=home)
+    assert saved(lab)["epoch"] == original["epoch"]
+    assert lab.idp.rotations == count + 1 and lab.idp.replays == 0
+
+
+def offline_renewal(lab, *, memory):
+    home = lab.root / ("temporary" if memory else "persistent")
+    home.mkdir(mode=0o700)
+    lab.idp.life = 4
+    with lab.desktop(memory=memory, home=home) as worker:
+        assert worker.stdout.readline()
+        lab.idp.life = lab.life
+        original = saved(lab)
+        count = lab.idp.rotations
+        lab.issuer.shutdown()
+        lab.issuer.server_close()
+        time.sleep(4)
+        error = lab.rpc("changes", home=home)["error"]
+        assert "Sign in" not in error
+        assert lab.idp.rotations == count and saved(lab) == original
+        time.sleep(1.2)  # let the login watcher check the profile
+        assert not (home / "login-required").exists()
+        lab.start_issuer(lab.ports[0], identity=lab.idp)
+        assert "result" in lab.rpc("changes", home=home)
+        assert lab.idp.rotations == count + 1 and lab.idp.replays == 0
+        assert saved(lab)["login_until"] == original["login_until"]
+
+
+@contextlib.contextmanager
+def delayed_refresh(lab, home):
+    home.mkdir(mode=0o700)
+    # Only the access token obtained on startup should expire quickly.
+    lab.idp.life = 4
+    with lab.desktop(memory=False, home=home) as worker:
+        assert worker.stdout.readline()
+        lab.idp.life = lab.life
+        expires = saved(lab)["expires"]
+        wait(lambda: time.time() >= expires)
+        count = lab.idp.rotations
+        lab.idp.release_rotation.clear()
+        try:
+            yield worker, count
+        finally:
+            lab.idp.release_rotation.set()
+    assert lab.idp.rotations == count + 1 and lab.idp.replays == 0
+    assert not saved(lab)["rotating"] and status(lab)["signed_in"]
+
+
+def reader_timeout(lab):
+    home = lab.root / "slow"
+    start = len(lab.calls)
+    with delayed_refresh(lab, home) as (_, count):
+        # The reader times out while the issuer holds the refresh response.
+        reply = lab.rpc(
+            "edit", home=home, request_id=str(uuid.uuid4()), key="T-1", revision=3, line="done"
+        )
+        assert "error" in reply and "Sign in" not in reply["error"]
+        assert lab.idp.rotations == count + 1 and saved(lab)["rotating"]
+        assert status(lab)["signed_in"]  # still held by the active exchange
+        lab.idp.release_rotation.set()
+        wait(lambda: not saved(lab)["rotating"], seconds=4)
+        assert "result" in lab.rpc("changes", home=home)
+        assert not (home / "login-required").exists()
+    # Only the credential exchange may finish after the caller times out.
+    assert all(call["op"] != "edit" for call in lab.calls[start:])
+
+
+def close_during_refresh(lab):
+    home = lab.root / "closing"
+    with delayed_refresh(lab, home) as (worker, count), socket.socket(socket.AF_UNIX) as conn:
+        conn.connect(str(home / "state.sock"))
+        conn.sendall(req("changes") + b"\n")
+        wait(lambda: lab.idp.rotations == count + 1)
+        worker.stdin.close()
+        time.sleep(4.2)  # exceed the old launcher shutdown limit
+        assert worker.poll() is None
+        lab.idp.release_rotation.set()
+        assert worker.wait(timeout=4) == 0
+
+
 def check(lab):
     assert not status(lab)["signed_in"]
     assert "cancelled" in login(lab, success=False, cancel=True)
@@ -65,6 +161,7 @@ def check(lab):
     # A user can adopt an SSH mirror without changing their login binding.
     info = status(lab)
     assert info["files"] == info["root"]
+    assert "Login deadline" in cli(lab, "auth", "status")
     alias = lab.folder / ".config/mrassistant/gateway/roots" / info["root"]
     alias.parent.mkdir(mode=0o700)
     alias.write_text("test@ssh.test")
@@ -127,17 +224,23 @@ def check(lab):
             assert "result" in lab.rpc("changes", home=home)
         assert not any(c["op"] not in ("status", "changes") for c in lab.calls[count:])
         assert original["epoch"] != saved(lab)["epoch"]
+    offline_start(lab)
+    offline_renewal(lab, memory=False)
+    offline_renewal(lab, memory=True)
+    reader_timeout(lab)
+    close_during_refresh(lab)
     # Lost refresh response. A new process must not retry the old grant.
     lab.idp.lose_rotation = True
+    count = lab.idp.rotations
     home = lab.root / "failed"
     home.mkdir(mode=0o700)
     with lab.desktop(memory=False, home=home) as worker:
         assert worker.wait(timeout=12) != 0
-    count = lab.idp.rotations
+    assert lab.idp.rotations == count + 1
     assert saved(lab)["rotating"] and not status(lab)["signed_in"]
     with lab.desktop(memory=False, home=home) as worker:
         assert worker.wait(timeout=12) != 0
-    assert lab.idp.rotations == count and lab.idp.replays == 0
+    assert lab.idp.rotations == count + 1 and lab.idp.replays == 0
     lab.idp.lose_rotation = False
     login(lab)
     assert status(lab)["signed_in"]
@@ -167,7 +270,8 @@ def check(lab):
     assert not result.stdout
     lab.check_logs()
     print(
-        "Private Secret Service login, rejection, concurrent refresh, logout, resume, lost rotation and offline cleanup passed"
+        "Private Secret Service login, rejection, concurrent refresh, reconnect, reader timeout, "
+        "graceful exit, lost rotation and offline cleanup passed"
     )
 
 

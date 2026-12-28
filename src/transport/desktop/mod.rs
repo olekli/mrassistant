@@ -18,7 +18,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
 use store::{Profile, Store};
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, OwnedMutexGuard};
 
 #[derive(Args)]
 pub struct Login {
@@ -107,63 +107,70 @@ pub fn run(action: Command) -> Result<ExitCode> {
                 Command::Logout(args) => logout(&client, &Store::new(&args.profile)?).await,
                 Command::Transport(args) => {
                     let interactive = args.interactive.then(|| args.profile.clone());
-                    // stdin is a private pipe with one writer in the launcher. Parent
-                    // exit also closes it after a crash. Never wait on terminal input.
-                    let (done, end) = tokio::sync::oneshot::channel();
-                    std::thread::spawn(move || {
-                        let _ = std::io::stdin().read(&mut [0u8; 1]);
-                        let _ = done.send(());
-                    });
-                    let mut end = end;
-                    let ready = tokio::select! {
-                        _=&mut end=>return Ok(ExitCode::SUCCESS),
-                        r=prepare(client,args)=>r,
-                    };
-                    let (home, session) = match ready {
-                        Ok(ready) => ready,
-                        Err(error) => {
-                            // Do not turn a network outage or a locked vault into
-                            // a browser prompt. An interrupted rotation needs login.
-                            if let Some(name) = interactive {
-                                let store = Store::new(&name)?;
-                                if store.read()?.is_none_or(|p| {
-                                    !p.active() || (p.rotating && store.interrupted())
-                                }) {
-                                    return Ok(ExitCode::from(78));
-                                }
+                    if let Err(error) = transport(client, args).await {
+                        // Only request a browser when the profile really needs it.
+                        if let Some(name) = interactive {
+                            let store = Store::new(&name)?;
+                            if store
+                                .read()?
+                                .is_none_or(|p| !p.active() || (p.rotating && store.interrupted()))
+                            {
+                                return Ok(ExitCode::from(78));
                             }
-                            return Err(error);
                         }
-                    };
-                    let result = tokio::select! {
-                        _=end=>Ok(()),
-                        r=ipc::listen(&home,session.clone())=>r,
-                    };
-                    // On an orderly exit the launcher gives us four seconds.
-                    // With no persisted credential, revoke this temporary grant.
-                    if session.store.is_none() {
-                        let close = async {
-                            let refresh = session.credentials.lock().await.memory.take();
-                            if let Some(value) = refresh {
-                                return oauth::revoke(&session.http, &session.profile, &value)
-                                    .await;
-                            }
-                            false
-                        };
-                        if !tokio::time::timeout(std::time::Duration::from_millis(3300), close)
-                            .await
-                            .unwrap_or(false)
-                        {
-                            eprintln!(
-                                "Temporary login closed. Issuer revocation could not be confirmed."
-                            );
-                        }
+                        return Err(error);
                     }
-                    result
+                    Ok(())
                 }
             }?;
             Ok(ExitCode::SUCCESS)
         })
+}
+
+async fn transport(client: Client, args: Transport) -> Result<()> {
+    // stdin is a private pipe with one writer in the launcher. Parent exit
+    // also closes it after a crash. Never wait on terminal input.
+    let (done, mut end) = tokio::sync::oneshot::channel();
+    std::thread::spawn(move || {
+        let _ = std::io::stdin().read(&mut [0u8; 1]);
+        let _ = done.send(());
+    });
+    let (home, mut session) = tokio::select! {
+        _ = &mut end => return Ok(()),
+        ready = prepare(client, args) => ready?,
+    };
+    let result = tokio::select! {
+        _ = end => Ok(()),
+        result = async {
+            session.access().await?;
+            ipc::listen(&home, &mut session).await
+        } => result,
+    };
+    // Socket workers are gone. Only a started rotation can still hold the
+    // credential lock. Allow its 12s exchange and 12s keyring write to finish.
+    if session.store.is_some() {
+        let _ = tokio::time::timeout(
+            std::time::Duration::from_secs(25),
+            session.credentials.lock(),
+        )
+        .await;
+        return result;
+    }
+    // A temporary login has no keyring item. Revoke it on an orderly exit.
+    let close = async {
+        let refresh = session.credentials.lock().await.memory.take();
+        match refresh {
+            Some(value) => oauth::revoke(&session.http, &session.profile, &value).await,
+            None => false,
+        }
+    };
+    if !tokio::time::timeout(std::time::Duration::from_millis(3300), close)
+        .await
+        .unwrap_or(false)
+    {
+        eprintln!("Temporary login closed. Issuer revocation could not be confirmed.");
+    }
+    result
 }
 
 fn status(store: &Store, as_json: bool) -> Result<()> {
@@ -176,7 +183,7 @@ fn status(store: &Store, as_json: bool) -> Result<()> {
         }
         return Ok(());
     };
-    let active = p.active() && !p.rotating;
+    let active = p.active() && !(p.rotating && store.interrupted());
     let files = store.file_folder(&p)?;
     if as_json {
         println!(
@@ -187,8 +194,10 @@ fn status(store: &Store, as_json: bool) -> Result<()> {
     } else {
         let expiry =
             chrono::DateTime::from_timestamp(p.expires as i64, 0).context("Invalid expiry")?;
+        let until = chrono::DateTime::from_timestamp(p.login_until as i64, 0)
+            .context("Invalid login deadline")?;
         println!(
-            "{}   {}   {}\nIssuer   {}\nLast access expiry   {expiry}\nFiles   ~/mrassistant-artifacts/{}/",
+            "{}   {}   {}\nIssuer   {}\nLogin deadline   {until}\nLast access expiry   {expiry}\nFiles   ~/mrassistant-artifacts/{}/",
             store.name,
             p.origin,
             if active {
@@ -304,7 +313,7 @@ struct Session {
     http: Client,
     profile: Profile,
     store: Option<Store>,
-    credentials: Mutex<Credentials>,
+    credentials: Arc<Mutex<Credentials>>,
     // At most a few one-use tickets are outstanding. Keying by ticket avoids
     // confusing two simultaneous opens across an access token rotation.
     attaches: std::sync::Mutex<std::collections::BTreeMap<uuid::Uuid, (u64, String)>>,
@@ -327,7 +336,7 @@ impl Session {
     }
 
     async fn access(&self) -> Result<(String, Capabilities)> {
-        let mut credentials = self.credentials.lock().await;
+        let mut credentials = self.credentials.clone().lock_owned().await;
         ensure!(self.current(), LOGIN);
         if let Some(c) = &credentials.access
             && c.rotate > now()
@@ -339,40 +348,7 @@ impl Session {
             .as_ref()
             .is_none_or(|(_, until)| *until <= now() + 1)
         {
-            let tokens = if let Some(store) = &self.store {
-                let lock = store.lock().await?;
-                // Another process may have replaced the grant while waiting. Read
-                // the current item only under the lock, never an old refresh token.
-                let mut p = store.read()?.context(LOGIN)?;
-                ensure!(
-                    p.active()
-                        && !p.rotating
-                        && p.epoch == self.profile.epoch
-                        && self.profile.compatible(&p),
-                    LOGIN
-                );
-                let key = p.credential();
-                let refresh = key.get().await?;
-                // Persist an interruption marker before rotation. If the exchange or
-                // secret write is ambiguous we must never spend that grant twice.
-                p.rotating = true;
-                lock.write(&p)?;
-                let Ok(tokens) = oauth::rotate(&self.http, &p, &refresh).await else {
-                    bail!(LOGIN)
-                };
-                key.put(&tokens.refresh_token).await?;
-                p.expires = now() + tokens.expires_in;
-                p.rotating = false;
-                lock.write(&p)?;
-                tokens
-            } else {
-                let refresh = credentials.memory.take().context(LOGIN)?;
-                let tokens = oauth::rotate(&self.http, &self.profile, &refresh).await?;
-                credentials.memory = Some(tokens.refresh_token.clone());
-                tokens
-            };
-            let until = now() + tokens.expires_in;
-            credentials.pending = Some((tokens, until));
+            credentials = self.renew(credentials).await?;
         }
         let (tokens, _) = credentials.pending.as_ref().context(LOGIN)?;
         let access = oauth::verify(&self.http, &self.profile, tokens).await?;
@@ -381,6 +357,71 @@ impl Session {
         let result = (access.token.clone(), access.caps.clone());
         credentials.access = Some(access);
         Ok(result)
+    }
+
+    async fn renew(
+        &self,
+        mut credentials: OwnedMutexGuard<Credentials>,
+    ) -> Result<OwnedMutexGuard<Credentials>> {
+        let (mut profile, lock, refresh) = if let Some(store) = &self.store {
+            let lock = store.lock().await?;
+            // Only read the current grant under the profile lock. A second
+            // reader might have used it or changed the login while we waited.
+            let p = store.read()?.context(LOGIN)?;
+            ensure!(
+                p.active()
+                    && !p.rotating
+                    && p.epoch == self.profile.epoch
+                    && self.profile.compatible(&p),
+                LOGIN
+            );
+            let refresh = p.credential().get().await?;
+            (p, Some(lock), refresh)
+        } else {
+            (
+                self.profile.clone(),
+                None,
+                credentials.memory.take().context(LOGIN)?,
+            )
+        };
+        // A reader timeout or closed stream may drop access() at any await.
+        // Only the single-use exchange and its local commit can outlive
+        // that caller. Both locks stay held until the result is recorded.
+        let client = self.http.clone();
+        tokio::spawn(async move {
+            if let Some(lock) = &lock {
+                profile.rotating = true;
+                lock.write(&profile)?;
+            }
+            let tokens = match oauth::rotate(&client, &profile, &refresh).await {
+                Ok(tokens) => tokens,
+                Err(error) if error.is::<oauth::NotConnected>() => {
+                    // The issuer could not have consumed this grant.
+                    if let Some(lock) = &lock {
+                        profile.rotating = false;
+                        lock.write(&profile)?;
+                    } else {
+                        credentials.memory = Some(refresh);
+                    }
+                    return Err(error);
+                }
+                // Never replay a rejected or possibly consumed credential.
+                Err(_) => bail!(LOGIN),
+            };
+            let until = now() + tokens.expires_in;
+            if let Some(lock) = &lock {
+                profile.credential().put(&tokens.refresh_token).await?;
+                profile.expires = until;
+                profile.rotating = false;
+                lock.write(&profile)?;
+            } else {
+                credentials.memory = Some(tokens.refresh_token.clone());
+            }
+            credentials.pending = Some((tokens, until));
+            Ok(credentials)
+        })
+        .await
+        .context("Login renewal interrupted")?
     }
 
     fn remember(&self, id: uuid::Uuid, expires: u64, token: String) -> Result<()> {
@@ -469,8 +510,7 @@ async fn prepare(client: Client, args: Transport) -> Result<(PathBuf, Arc<Sessio
         profile,
         store,
         attaches: Default::default(),
-        credentials: Mutex::new(credentials),
+        credentials: Arc::new(Mutex::new(credentials)),
     });
-    session.access().await?;
     Ok((args.home, session))
 }

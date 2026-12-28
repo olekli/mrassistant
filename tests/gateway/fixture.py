@@ -131,6 +131,9 @@ class Issuer:
         self.grant = True
         self.deny_refresh = False
         self.lose_rotation = False
+        # Pause after consuming the old credential, before sending the new one.
+        self.release_rotation = threading.Event()
+        self.release_rotation.set()
 
     def sign(self, header=None, **claims):
         now = int(time.time())
@@ -231,7 +234,9 @@ class Provider(BaseHTTPRequestHandler):
             identity.rotations += 1
         rotated = STRACE + secrets.token_urlsafe(24)
         identity.refresh.add(rotated)
-        if identity.lose_rotation and fields["grant_type"] == "refresh_token":
+        if fields["grant_type"] == "refresh_token" and (
+            identity.lose_rotation or not identity.release_rotation.wait(timeout=12)
+        ):
             self.close_connection = True
             return
         self.send(
@@ -488,8 +493,8 @@ class Lab:
         wait(lambda: self.session.get(self.site + "/.well-known/mrassistant", timeout=1).ok)
         self.headers = {"X-Mra-Protocol": "1", "X-Mra-Installation": self.binding}
 
-    def start_issuer(self, a):
-        self.idp = Issuer(f"https://{IP}:{a}", self.life)
+    def start_issuer(self, a, *, identity=None):
+        self.idp = identity or Issuer(f"https://{IP}:{a}", self.life)
         self.issuer = issuer = ThreadingHTTPServer((IP, a), Provider)
         issuer.identity = self.idp
         tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)

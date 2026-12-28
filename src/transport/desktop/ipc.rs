@@ -14,7 +14,8 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{UnixListener, UnixStream};
-use tokio::sync::{Mutex, Semaphore};
+use tokio::sync::Mutex;
+use tokio::task::JoinSet;
 use tokio::time::{interval, timeout};
 use tokio_util::io::ReaderStream;
 
@@ -33,12 +34,14 @@ enum Kind {
     Artifacts,
 }
 
-pub async fn listen(home: &Path, mut session: Arc<Session>) -> Result<()> {
+pub async fn listen(home: &Path, session: &mut Arc<Session>) -> Result<()> {
     let terminal = bind(home, "session.sock")?;
     let uploads = bind(home, "upload.sock")?;
     let downloads = bind(home, "artifacts.sock")?;
     let state = bind(home, "state.sock")?;
-    let workers = Arc::new(Semaphore::new(32));
+    // Drop outstanding socket work on shutdown. Only a started credential
+    // exchange should survive its caller while the launcher waits for us.
+    let mut workers = JoinSet::new();
     let mut watch = interval(Duration::from_secs(1));
     let number = session.profile.root();
     // Exactly one non-secret handshake. No diagnostic goes to the IPC pipe.
@@ -54,20 +57,20 @@ pub async fn listen(home: &Path, mut session: Arc<Session>) -> Result<()> {
             result = uploads.accept() => (Kind::Upload, result),
             result = downloads.accept() => (Kind::Artifacts, result),
             _ = watch.tick() => {
-                update_login(&mut session, &marker);
+                update_login(session, &marker);
                 continue;
             }
+            _ = workers.join_next(), if !workers.is_empty() => continue,
         };
         let (socket, _) = accepted?;
         if socket.peer_cred()?.uid() != rustix::process::geteuid().as_raw() {
             continue;
         }
-        let Ok(permit) = workers.clone().try_acquire_owned() else {
+        if workers.len() >= 32 {
             continue;
-        };
+        }
         let session = session.clone();
-        tokio::spawn(async move {
-            let _permit = permit;
+        workers.spawn(async move {
             match kind {
                 Kind::State => {
                     let _ = reader(&session, socket).await;
@@ -104,11 +107,11 @@ fn update_login(session: &mut Arc<Session>, marker: &Path) {
                         attaches: Default::default(),
                         profile,
                         store: session.store.clone(),
-                        credentials: Mutex::new(Credentials {
+                        credentials: Arc::new(Mutex::new(Credentials {
                             access: None,
                             memory: None,
                             pending: None,
-                        }),
+                        })),
                     });
                 }
                 None

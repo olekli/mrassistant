@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The desktop keeps your login when it cannot connect to the issuer. A reader timeout or closing a pane lets an in-progress renewal finish without replaying the action. `mrassistant auth status` shows the 30-day login deadline.
 - [Illustrated reader guide](docs/reader.md), [keyboard shortcuts](docs/shortcuts.md) and [documentation index](docs/README.md) with separate paths for desktop users and operators.
 
 ## 0.2.0-rc.1

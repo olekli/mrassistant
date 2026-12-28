@@ -18,6 +18,20 @@ use uuid::Uuid;
 const CALLBACK: &str = "/mrassistant/callback";
 const NETWORK: &str =
     "Could not reach the gateway or identity service. Check the VPN and TLS trust.";
+
+/// The HTTP connector failed before the token request could be submitted.
+/// A general timeout or a missing response does not imply this.
+#[derive(Debug)]
+pub(super) struct NotConnected;
+
+impl std::fmt::Display for NotConnected {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(NETWORK)
+    }
+}
+
+impl std::error::Error for NotConnected {}
+
 pub const LOGIN: &str =
     "Sign in again with mrassistant login. Unconfirmed actions were not replayed.";
 
@@ -207,8 +221,13 @@ async fn exchange(client: &Client, endpoint: &str, fields: &[(&str, &str)]) -> R
         .timeout(Duration::from_secs(12))
         .send()
         .await
-        .ok()
-        .context(NETWORK)?;
+        .map_err(|error| {
+            if error.is_connect() {
+                anyhow::Error::new(NotConnected)
+            } else {
+                anyhow::anyhow!(NETWORK)
+            }
+        })?;
     let response = receive(res, 65536).await.ok().context(LOGIN)?;
     let tokens: Tokens = serde_json::from_slice(&response)
         .ok()
