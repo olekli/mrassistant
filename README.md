@@ -6,6 +6,10 @@ Keep work and home in separate **contexts**, each with its own inbox, tasks and 
 
 With [background AI](#what-the-ai-does-in-the-background) enabled, **Mistral** can file incoming mail by context, summarise threads and draft replies from your instructions. You can also [start an AI session](#start-an-ai-session) with **Mistral Vibe** or **OpenAI Codex** to work through a task alongside the reader.
 
+**Experimental source preview · 0.2.0-rc.1**
+
+This version supports one owner and one Linux server node. [Build from source](docs/build.md#build-from-source) to try it. No prebuilt clients or server images are provided.
+
 [Reader guide](docs/reader.md) · [Keyboard shortcuts](docs/shortcuts.md) · [Deployment](#deployment) · [Installation](docs/README.md#install-mrassistant) · [All documentation](docs/README.md)
 
 ## Work through your inbox
@@ -85,9 +89,9 @@ See the [architecture and data flows](docs/architecture.md) for what stays on th
 
 ## Get started
 
-**0.2.0-rc.1 is a single-owner release candidate.** The screenshots show the built-in reader with fictional data and optional integrations. You can [try a task](docs/reader.md#try-a-task-first) before connecting a mailbox and use Triage and Task without an AI account.
+The screenshots show the built-in reader with fictional data and optional integrations. You can [try a task](docs/reader.md#try-a-task-first) before connecting a mailbox and use Triage and Task without an AI account.
 
-**Already have a server?** Follow [desktop setup](docs/desktop.md) for Linux or macOS. From a verified checkout with the prerequisites installed and the server certificate trusted, replace the example address with your private server’s origin.
+**Already have a server?** Follow [desktop setup](docs/desktop.md) for Linux or macOS. Use the same source revision as your server. Once you’ve installed the prerequisites and trusted the server certificate, run these commands from the checkout with your own server address.
 
 ```sh
 cargo install --locked --path . --bin mrassistant

@@ -1,6 +1,6 @@
 # Rehearsal results and limits
 
-These are observations from private evaluations of 0.2.0-rc.1 using synthetic data. They are intended to help size a trial and identify gaps. Performance depends on the node, storage, network and configuration. Run the [rehearsal](rehearsal.md) in your own environment before relying on an installation.
+We tested 0.2.0-rc.1 with synthetic data. Use these results to estimate resource needs and identify what still needs testing on your hardware. Performance depends on the node, storage, network and configuration. Run the [rehearsal](rehearsal.md) in your own environment before relying on an installation.
 
 ## Where it ran
 
@@ -10,15 +10,15 @@ These are observations from private evaluations of 0.2.0-rc.1 using synthetic da
 | [Separate server](server.md) | Ubuntu Server 24.04 ARM64 with K3s. Native clients ran on Ubuntu and macOS 15.5 Apple Silicon. | Guest networking required a temporary TCP relay for some remote tests. TLS terminated at the private frontend. Check real routing, firewall rules and name resolution on your network. |
 | [Existing Kubernetes](existing.md) | Operator-selected node on a previously configured K3s cluster with a retained storage class, private TCP passthrough and unrelated workloads. Exercised install, recovery, upgrade and removal. | This covered a single selected node. Other distributions, ingress controllers, storage and network plugins need their own rehearsal. |
 
-Both nodes used Linux 6.8, ext4 and K3s v1.36.8+k3s1 with containerd. The private test installations used generated credentials, encrypted Kubernetes Secrets, IPv4, network policy and Pod user namespaces. The optional sessions used a guard blocking public internet routes in the test lab. **Real session Pods have internet access.** The [isolation probe](install.md) is required on each target.
+Both nodes used Linux 6.8, ext4 and K3s v1.36.8+k3s1 with containerd. The test installations used generated credentials, encrypted Kubernetes Secrets, IPv4, network policy and Pod user namespaces. The optional sessions used a guard blocking public internet routes in the test lab. **Real session Pods have internet access.** The [isolation probe](install.md) is required on each target.
 
 The normal source install included `mrassistant app`. Both desktops exercised credential renewal, reader requests, local editing, terminal reconnect, uploads and reviewed downloads. Terminal.app worked in the macOS guest. The optional kitty launcher built, but kitty itself could not initialize its graphics context in that VM. Use [the standard terminal](desktop.md) there.
 
-All 15 OCI roles built for Linux ARM64 and amd64. The amd64 build used cross-compilation on ARM with emulation for foreign execution. Both amd64 session images passed the offline provider checks under emulation with extra startup time for Vibe. **Native amd64 installation is unverified.** Local macOS server deployment, public internet ingress, multi-owner installations, dual-stack networking, automated cluster failover and replication are outside this candidate.
+All 15 OCI roles built for Linux ARM64 and amd64. The amd64 build used cross-compilation on ARM with emulation for foreign execution. Both amd64 session images passed the offline provider checks under emulation with extra startup time for Vibe. **Native amd64 installation is unverified.** Local macOS server deployment, public internet ingress, multi-owner installations, dual-stack networking, automated cluster failover and replication are outside the scope of this preview.
 
 ## Measurements
 
-The server VM had four virtual CPUs, about 2.8 GiB usable RAM and a 28 GiB root filesystem. That was a constrained functional test. Use the larger [evaluation budget](k3s.md) for normal use. K3s and images were already installed for the timing below.
+The server VM had four virtual CPUs, about 2.8 GiB usable RAM and a 28 GiB root filesystem. That was a constrained functional test. Use the larger [resource budget](k3s.md) for normal use. K3s and images were already installed for the timing below.
 
 | Operation | Measured result |
 | --- | --- |

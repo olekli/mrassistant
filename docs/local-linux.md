@@ -6,7 +6,7 @@ This placement runs the same Kubernetes services as the separate server. The rea
 
 1. Choose a workstation with a stable private IPv4 address, native disk and a working Secret Service in your desktop session. Leave system port 443 on loopback unused. Read the [limits and test results](tested.md).
 2. In your private resolver or in `/etc/hosts` on this machine only, set `127.0.0.1 assistant.test login.test`. Keep a single mapping for each test name. Confirm `getent ahostsv4 assistant.test` and `getent ahostsv4 login.test` return loopback, including after a reboot. If the hosts file is generated, [make the mapping persistent](troubleshooting.md). Keep these names out of remote proxies.
-3. [Prepare dedicated K3s](k3s.md) using node name `mra-local`. Add the firewall before starting the cluster. [Build or verify the release](build.md).
+3. [Prepare dedicated K3s](k3s.md) using node name `mra-local`. Add the firewall before starting the cluster. [Build and sign the server images](build.md#build-from-source).
 
 ## Initialize once
 

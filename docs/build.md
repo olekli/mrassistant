@@ -1,43 +1,20 @@
-# Obtain a trusted source tree and images
+# Build the reader and server
 
-Build the client from the same revision as the operator. A release consists of source, a versioned `release.json`, its detached `release.json.sig`, the selected OCI archives and a signed inventory. A source build works without logging in to a container registry. It contacts public upstreams to fetch dependencies. A release signed by a test key belongs on test machines.
+This experimental preview ships as source only. The repository has no signed downloads, prebuilt clients or server images. If someone supplies a separate signed bundle, [verify it](#verify-a-supplied-bundle) before extracting or running anything.
 
-## Verify a supplied bundle
+## Build from source
 
-Obtain the release public key independently and compare its fingerprint with the maintainer. Keep one protected directory per release. Do this before extracting or running source.
-
-```sh
-openssl pkey -pubin -in /etc/mrassistant/release.pub -outform DER | sha256sum
-openssl pkeyutl -verify -pubin -inkey /etc/mrassistant/release.pub -rawin \
-  -in SHA256SUMS -sigfile SHA256SUMS.sig
-sha256sum --strict --check SHA256SUMS
-```
-
-Run these checks in each supplied directory separately. Stop on a failure. Verify the detached signature on `release.json` the same way. The operator validates it again, including the operator templates, migration history, versions and selected platform. An archive name or a local container tag alone does not establish trust. See [release rehearsal](rehearsal.md) for inventories, artifact generation and independent review.
-
-On a **Mac reader**, only the source directory is needed. Use OpenSSL 3 from Homebrew and the built-in `shasum`. Set `KEY` to the path of the independently obtained release public key. From the directory containing `SHA256SUMS` run
+Start from a trusted checkout. Record the commit and check that the working tree is clean. The second command should print nothing.
 
 ```sh
-brew install openssl@3
-OPENSSL="$(brew --prefix openssl@3)/bin/openssl"
-"$OPENSSL" pkey -pubin -in "$KEY" -outform DER | shasum -a 256
-"$OPENSSL" pkeyutl -verify -pubin -inkey "$KEY" -rawin \
-  -in SHA256SUMS -sigfile SHA256SUMS.sig
-shasum -a 256 -c SHA256SUMS
-```
-
-After confirming the fingerprint and **all** verification results, use a fresh directory to extract `mrassistant-0.2.0-rc.1.tar.gz` or clone the verified initial bundle. These are two alternatives. For example, on a machine with Git installed, the second option takes this form
-
-```sh
-git clone mrassistant-0.2.0-rc.1.bundle ../mrassistant-review
-cd ../mrassistant-review
 git rev-parse HEAD
 git status --porcelain
 ```
 
-Compare the commit with `provenance.json`. A clean checkout prints no status entries. The clone points at a local bundle. Keep the release, keys, credentials and installation state outside the checkout.
+- **Connecting to an existing server?** Confirm the commit with your operator and follow [desktop setup](desktop.md#install). You can skip the image build and signing steps.
+- **Setting up the server?** Build the images below and [sign the local inventory](#sign-the-local-inventory). Use the same revision for the operator and reader. The build downloads dependencies from public upstreams and needs no container registry login.
 
-## Build your own private evaluation
+## Build the server images
 
 Use a verified source tree on a **trusted Linux builder**. Keep signing keys, application credentials and the eventual site directory outside the checkout. The installer uses Python 3.12 with PyYAML, jsonschema, argon2-cffi and cryptography. Install the packages in [K3s prerequisites](k3s.md) on Ubuntu. Provide a recent BuildKit with an OCI worker. This example starts a short-lived rootful builder with its own local socket. Treat access to that socket as root. Never give it to the application or untrusted code.
 
@@ -92,7 +69,9 @@ The [build input list](../deploy/images/inputs.json) limits files passed to the 
 
 ## Sign the local inventory
 
-On a trusted host, create an Ed25519 key solely for private testing. Never place the private key in the image directory. Keep it separate from operator storage and off the node for long-lived installations. The initial operator key is pinned for subsequent releases.
+The operator requires a signed `release.json` even for a local build. It pins the first public key for subsequent releases.
+
+**Use this test key only on disposable installations.** Create it on a trusted host and keep the private key outside both the image directory and operator storage. For a long-lived installation, use a separate signing key kept off the node.
 
 ```sh
 umask 077
@@ -105,3 +84,38 @@ openssl pkeyutl -verify -pubin -inkey /etc/mrassistant/release.pub -rawin \
 ```
 
 If using the transient builder, stop it after the last build with `systemctl stop mra-build.service`. Retain the protected image directory and exact source for upgrades and rollback. On a separate target, copy the verified public key independently and the complete deployment bundle over a trusted channel. Continue with [installation](install.md).
+
+## Verify a supplied bundle
+
+These checks apply only to a separately supplied bundle with signed checksums. Obtain the release public key independently and compare its fingerprint with the maintainer. Keep one protected directory per release. Do this before extracting or running source.
+
+```sh
+openssl pkey -pubin -in /etc/mrassistant/release.pub -outform DER | sha256sum
+openssl pkeyutl -verify -pubin -inkey /etc/mrassistant/release.pub -rawin \
+  -in SHA256SUMS -sigfile SHA256SUMS.sig
+sha256sum --strict --check SHA256SUMS
+```
+
+Run these checks in each supplied directory separately. Stop on a failure. Verify the detached signature on `release.json` the same way. The operator validates it again, including the operator templates, migration history, versions and selected platform. An archive name or a local container tag alone does not establish trust. See [release rehearsal](rehearsal.md) for inventories, artifact generation and independent review.
+
+On a **Mac reader**, only the source directory is needed. Use OpenSSL 3 from Homebrew and the built-in `shasum`. Set `KEY` to the path of the independently obtained release public key. From the directory containing `SHA256SUMS` run
+
+```sh
+brew install openssl@3
+OPENSSL="$(brew --prefix openssl@3)/bin/openssl"
+"$OPENSSL" pkey -pubin -in "$KEY" -outform DER | shasum -a 256
+"$OPENSSL" pkeyutl -verify -pubin -inkey "$KEY" -rawin \
+  -in SHA256SUMS -sigfile SHA256SUMS.sig
+shasum -a 256 -c SHA256SUMS
+```
+
+After confirming the fingerprint and **all** verification results, extract `mrassistant-0.2.0-rc.1.tar.gz` into a fresh directory. If you received a verified initial Git bundle instead, clone it into a fresh directory.
+
+```sh
+git clone mrassistant-0.2.0-rc.1.bundle ../mrassistant-review
+cd ../mrassistant-review
+git rev-parse HEAD
+git status --porcelain
+```
+
+For a Git bundle, compare the commit with `provenance.json` and check for an empty status. Keep the release, keys, credentials and installation state outside the checkout.

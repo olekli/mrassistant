@@ -4,7 +4,7 @@ Use your ordinary desktop account. Get the exact **origin**, **issuer**, **publi
 
 ## Install
 
-Build the matching release from a [verified source checkout](build.md). The compiled binary contains the reader and local Python helpers. The machine needs Python 3, tmux and a UTF-8 terminal at runtime. It does not need a database, mail client, SSH keys, Kubernetes or provider installations. Use a recent Rust toolchain compatible with the lockfile. Tests used Rust 1.88.
+Ask your operator which commit the server uses. Build the reader from [the same source revision](build.md#build-from-source). The compiled binary contains the reader and local Python helpers. The machine needs Python 3, tmux and a UTF-8 terminal at runtime. It does not need a database, mail client, SSH keys, Kubernetes or provider installations. Use a recent Rust toolchain compatible with the lockfile. Tests used Rust 1.88.
 
 **Ubuntu Desktop 24.04** with an unlocked login keyring and a working browser
 

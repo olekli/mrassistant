@@ -26,10 +26,10 @@ The **reader** runs in your terminal. The **server** stores your mail, tasks and
 | On a separate Linux machine | Linux or macOS on your private network | [Client and server](server.md) |
 | On one selected Linux node in an existing cluster | Linux or macOS over private HTTPS | [Existing Kubernetes](existing.md) |
 
-For a first evaluation, use disposable storage and test accounts. The operator controls the server, its credentials and its backups. The single owner login grants access to all contexts and approvals.
+Try the first installation with disposable storage and test accounts. The operator controls the server, its credentials and its backups. The single owner login grants access to all contexts and approvals.
 
 1. Read [how the components fit together](architecture.md) and [what has been tested](tested.md). Check the requirements in your chosen installation path. For a new node, follow [K3s prerequisites and setup](k3s.md).
-2. [Build or verify the source and images](build.md). Choose [bundled login or a compatible external issuer](identity.md). Keep the reader and server on the same revision.
+2. Choose [bundled login or a compatible external issuer](identity.md), then [build the server images and sign the local inventory](build.md#build-from-source). Keep the reader and server on the same revision.
 3. [Install and verify](install.md). Inspect the target, run the isolation probe, review the plan and verify the private route.
 4. [Connect the desktop](desktop.md). Make a task in the empty installation. On a disposable lab, try the [six-message practice inbox](sample-inbox.md). It occupies the primary mailbox slot. Use a fresh installation for personal mail.
 5. [Back up and rehearse recovery](operations.md) before relying on the installation. Keep a verified encrypted copy away from the node and store the decryption identity separately.

@@ -1,6 +1,6 @@
 # Reporting a security issue
 
-This is a private evaluation build. Report a suspected issue directly to the maintainer through the same private channel used to arrange the evaluation. A permanent reporting address must be confirmed before a public release. Keep technical details out of public issues, commit messages and chat logs.
+Report suspected vulnerabilities privately. This experimental project has no published security address yet. If you already have a verified private channel to the maintainer, use it. Otherwise, ask the maintainer for a private reporting channel without describing the issue. Keep technical details out of public issues, commit messages and chat logs.
 
 Include a version, placement, enabled components, the observed behavior and the smallest reproduction you can make with synthetic data. Report whether a credential, personal information or a message may have crossed a boundary. Omit real messages, identifying addresses, attachment names, browser links, tokens, cookies, device codes, private keys, manifests, diagnostic archives and database dumps. Establish a secure transfer method before sharing sensitive evidence.
 

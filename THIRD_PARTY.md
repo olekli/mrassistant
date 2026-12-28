@@ -6,7 +6,7 @@ Copyright 2026 Ole Kliemann. This source release uses the [Apache License 2.0](L
 
 The desktop and operator, image recipes, adapter, broker, sample configurations and synthetic fixtures ship as source. The launcher artwork in [mrassistant.icns](examples/pilot/mrassistant.icns) comes from [this geometric icon generator](release/icon.py). It has no embedded photograph or imported artwork. The optional macOS launcher uses a locally installed copy of kitty. The reader can generate its own private configuration for a locally installed NeoMutt. Neither application nor a personal mail configuration ships here.
 
-The candidate is for **source distribution**. It contains no prebuilt third-party binaries, provider installers, cached packages, OCI archives, Linux packages or model weights. Local image archives and the desktop executables created during evaluation are for private testing. A release manifest records what the builder used.
+This repository distributes **source only**. It contains no prebuilt third-party binaries, provider installers, cached packages, OCI archives, Linux packages or model weights. The build instructions produce images and desktop executables for local testing. Review the inputs and redistribution terms below before sharing a build.
 
 ## Where to review inputs
 

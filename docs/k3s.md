@@ -4,7 +4,7 @@ Use this page for local Linux or a new separate server. If this machine already 
 
 ## Inspect the target
 
-The tested nodes ran Ubuntu 24.04 on ARM64 with systemd, Linux 6.8 and native ext4 storage. See [measurements](tested.md) for sizing. Keep at least 4 CPUs, 8 GiB RAM and 60 GiB free disk for a small evaluation with local builds. Leave more room for incoming mail, retained workspaces, backup verification and compilers. A local-path claim's nominal size need not be a filesystem quota.
+The tested nodes ran Ubuntu 24.04 on ARM64 with systemd, Linux 6.8 and native ext4 storage. See [measurements](tested.md) for sizing. Keep at least 4 CPUs, 8 GiB RAM and 60 GiB free disk for a small test installation with local builds. Leave more room for incoming mail, retained workspaces, backup verification and compilers. A local-path claim's nominal size need not be a filesystem quota.
 
 Run the following checks on the selected Linux host.
 

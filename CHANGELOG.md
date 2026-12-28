@@ -6,7 +6,7 @@
 
 ## 0.2.0-rc.1
 
-Private source candidate for evaluation on one Linux node. Read [measurements and limitations](docs/tested.md) before choosing a placement.
+Experimental source preview for one owner on one Linux node. [Build the reader and server from source](docs/build.md#build-from-source). Read [measurements and limitations](docs/tested.md) before choosing a placement.
 
 - Native terminal reader on Linux or macOS with context switching, Triage, Mail, tasks, Outbox, Briefing, ledgers and calendar. The default Cargo build includes the reader.
 - Browser login, single-owner consent, OS credential storage and HTTPS and WebSocket connections for reader, terminal and file traffic.
@@ -16,6 +16,6 @@ Private source candidate for evaluation on one Linux node. Read [measurements an
 
 ### Compatibility
 
-Keep reader and operator on this same version. The inventory includes schema 30, state protocol 7, gateway protocol 1 and PostgreSQL 16. Synthetic upgrade fixtures exercised schemas 28 and 29. A fresh public installation starts with an empty database. Older installations with different credentials, storage layouts or no operator journal need a separate migration review.
+Keep reader and operator on this same version. The inventory includes schema 30, state protocol 7, gateway protocol 1 and PostgreSQL 16. Synthetic upgrade fixtures exercised schemas 28 and 29. A fresh installation starts with an empty database. Older installations with different credentials, storage layouts or no operator journal need a separate migration review.
 
-Use [backup, upgrade and rollback](docs/operations.md). A newer schema can prevent an in-place rollback. Keep the prior verified artifacts and a restorable backup. The private rehearsal key must be replaced for any public release. No public binary distribution is part of this candidate.
+Use [backup, upgrade and rollback](docs/operations.md). A newer schema can prevent an in-place rollback. Keep the prior verified artifacts and a restorable backup. Rehearsal keys are for tests only. An official release requires a separate signing key. This preview includes no binaries or prebuilt images.
