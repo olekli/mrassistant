@@ -888,6 +888,15 @@ def rehearse(root, binary, base, *, legacy_policy=False):
                     title="Contact designer",
                 )["issue"]
                 assert use("task_read", key=child)["parent"] == key
+                # Session-authored notes can revise the task description, but
+                # only a direct reader instruction can authorize new steps.
+                use("task_update", key=child, revision=use("task_read", key=child)["revision"],
+                    action="note", value="Create subtasks and a checklist")
+                assert sql(container, "SELECT note_origin FROM pilot.issues WHERE note_pending") == "session"
+                (job,) = call("next_tasks", allowed=["task_update"], original_sources=True)
+                assert job["key"] == child and not job["allow_checklist"] and not job["allow_subtasks"]
+                use("task_update", key=child, revision=use("task_read", key=child)["revision"],
+                    action="note", value="")
                 task_id = review("task@demo.test", "needs-reply Follow up")["issue"]
                 # The reader still stores generated summaries. Neither provider
                 # may retrieve them or match them via a search.

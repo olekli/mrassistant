@@ -4,6 +4,8 @@
 use super::*;
 use db::{AUTO_REPLY_LINK, SENT_MAIL};
 
+mod originals;
+
 // Older workers may request ordinary work. Strict data always requires an
 // explicit capability for its particular activity, including before leasing.
 #[derive(Deserialize)]
@@ -11,6 +13,10 @@ use db::{AUTO_REPLY_LINK, SENT_MAIL};
 pub(super) struct Eligibility {
     allowed: Option<Vec<String>>,
     strict_allowed: Option<Vec<String>>,
+    // Older workers pass "messages" straight to the provider. Never hand
+    // them a source locator or internal metadata instead of a summary.
+    #[serde(default)]
+    original_sources: bool,
 }
 
 impl Eligibility {
@@ -39,6 +45,10 @@ pub(super) struct TaskResult {
     priority: Option<i16>,
     deadline: Option<String>,
     scheduled: Option<String>,
+    #[serde(default)]
+    subtasks: Vec<String>,
+    #[serde(default)]
+    checklist: Vec<String>,
 }
 
 fn backoff(tx: &mut Transaction, kind: &str, key: &str, digest: &str) -> Result<bool> {
@@ -98,7 +108,7 @@ pub(super) fn bind(
             } else {
                 let key=tasks::number(identity)?;
                 let row=tx.query_one("SELECT id FROM pilot.issues WHERE number=$1",&[&key])?;
-                ("task",proposal(tx,row.get(0))?)
+                ("task",proposal(tx,row.get(0))?.map(|p| p.input))
             };
             let current=current.context("Withdrawn work")?;
             ensure!(strict || current["gdpr-strict"] == false, "Strict inference required");
@@ -323,59 +333,151 @@ pub(super) fn threads(client: &mut Client, rows: Vec<ThreadResult>) -> Result<Va
     Ok(json!(count))
 }
 
-fn proposal(tx: &mut Transaction, id: Uuid) -> Result<Option<Value>> {
+struct Proposal {
+    input: Value,
+    // Preserve the project fingerprint format without exposing these
+    // summaries to a task update, even on the worker socket.
+    project_summaries: Vec<String>,
+}
+
+fn proposal(tx: &mut Transaction, id: Uuid) -> Result<Option<Proposal>> {
     let zone = super::super::agenda::timezone();
-    let Some(row)=tx.query_opt(&format!("SELECT i.number,i.context,i.title,i.summary,i.revision,i.priority,i.deadline::text,
+    // Only instructions saved under the new policy can opt a previously
+    // local-only task into processing. Old primary notes keep their original
+    // manual/daily cutoff. A batch fits one annotated source per instruction.
+    let Some(row) = tx.query_opt(
+        &format!(
+            "SELECT i.number,i.context,i.title,i.summary,i.revision,i.priority,i.deadline::text,
         i.scheduled,i.project,i.project_manual,i.project_checked,
-        CASE WHEN i.note_pending AND i.note_changed<=c.requested_at THEN i.note END,
-        ARRAY(SELECT name FROM pilot.projects WHERE context=i.context ORDER BY name),
+        (i.note_changed AT TIME ZONE $2::text)::date::text AS note_day,
+        CASE WHEN i.note_pending AND (i.note_origin IS NOT NULL OR
+            (NOT x.external AND i.note_changed<=c.requested_at)) THEN i.note END AS task_note,
+        ARRAY(SELECT name FROM pilot.projects WHERE context=i.context ORDER BY name) AS projects,
         coalesce((SELECT jsonb_agg(jsonb_build_object('id',n.id,'note',n.note,
-            'written_on',(n.created_at AT TIME ZONE $2::text)::date) ORDER BY n.created_at,n.id)
-            FROM pilot.instructions n WHERE n.issue_id=i.id AND n.consumed_at IS NULL
-            AND n.created_at<=c.requested_at),'[]'),
+            'immediate',n.immediate,'has_source',n.message_id IS NOT NULL,
+            'written_on',(n.created_at AT TIME ZONE $2::text)::date)
+            ORDER BY n.created_at,n.id) FROM (
+                SELECT n.* FROM pilot.instructions n
+                WHERE n.issue_id=i.id AND n.consumed_at IS NULL
+                    AND (n.immediate OR (NOT x.external AND n.created_at<=c.requested_at))
+                    AND (n.message_id IS NULL OR EXISTS(
+                        SELECT FROM pilot.readable_messages m
+                        WHERE m.id=n.message_id AND m.issue_id=i.id AND i.context=ANY(m.contexts)
+                            AND coalesce(m.disposition,'') NOT IN ('ignore','ignore-sender')))
+                ORDER BY n.created_at,n.id LIMIT 8
+            ) n),'[]') AS notes,
         ARRAY(SELECT m.headers->>'summary' FROM pilot.messages m
             LEFT JOIN pilot.sources s ON s.message_id=m.id
             LEFT JOIN ({SENT_MAIL}) sent ON sent.external_id=s.external_id AND sent.sender=s.sender
             WHERE m.issue_id=i.id AND NOT ({AUTO_REPLY_LINK})
-            AND coalesce(m.disposition,'') NOT IN ('ignore','ignore-sender') ORDER BY m.sent_at DESC LIMIT 8),
+            AND coalesce(m.disposition,'') NOT IN ('ignore','ignore-sender')
+            ORDER BY m.sent_at DESC,m.id LIMIT 8) AS summaries,
         i.manual_fields,
         c.gdpr_strict OR EXISTS (
-            SELECT 1 FROM pilot.messages m WHERE m.issue_id=i.id
+            SELECT FROM pilot.messages m WHERE m.issue_id=i.id
             AND coalesce(m.disposition,'') NOT IN ('ignore','ignore-sender')
             AND pilot.strict_contexts(m.contexts)
-        ) OR EXISTS (
-            SELECT 1 FROM pilot.instructions n JOIN pilot.messages m ON m.id=n.message_id
-            WHERE n.issue_id=i.id AND n.consumed_at IS NULL AND n.created_at<=c.requested_at
-            AND pilot.strict_contexts(m.contexts)
-        )
-        FROM pilot.issues i JOIN pilot.contexts c ON c.name=i.context WHERE i.id=$1 AND NOT i.completed
-        AND NOT c.archived AND NOT i.external_origin
-        AND NOT EXISTS (SELECT FROM pilot.messages m WHERE m.issue_id=i.id
-                        AND (m.id LIKE 'slack:%' OR m.id LIKE 'imap:%'))"),
-        &[&id, &zone])? else {return Ok(None)};
-    let title: &str = row.get(2);
-    let summary: &str = row.get(3);
-    let project: Option<&str> = row.get(8);
-    let note: Option<&str> = row.get(11);
-    let names: Vec<String> = row.get(12);
-    let notes: Value = row.get(13);
-    let messages: Vec<String> = row.get(14);
+        ) AS strict, x.external, i.note_origin,
+        coalesce(i.summary_from_mail, EXISTS (
+            SELECT FROM pilot.messages m WHERE m.issue_id=i.id AND m.headers->>'summary'=i.summary
+        )) AS from_mail
+        FROM pilot.issues i JOIN pilot.contexts c ON c.name=i.context
+        CROSS JOIN LATERAL (SELECT i.external_origin OR EXISTS (
+            SELECT FROM pilot.messages m WHERE m.issue_id=i.id
+            AND (m.id LIKE 'slack:%' OR m.id LIKE 'imap:%')) AS external) x
+        WHERE i.id=$1 AND NOT i.completed AND NOT c.archived"
+        ),
+        &[&id, &zone],
+    )?
+    else {
+        return Ok(None);
+    };
+    let title: &str = row.get("title");
+    let summary: &str = row.get("summary");
+    let project: Option<&str> = row.get("project");
+    let note: Option<&str> = row.get("task_note");
+    let names: Vec<String> = row.get("projects");
+    let mut notes: Value = row.get("notes");
+    let messages: Vec<String> = row.get("summaries");
     let checked = digest(&(title, summary, &names, &messages))?;
+    let update = note.is_some() || !notes.as_array().unwrap().is_empty();
     let assign = project.is_none()
-        && !row.get::<_, bool>(9)
+        && !row.get::<_, bool>("project_manual")
         && !names.is_empty()
-        && row.get::<_, Option<&str>>(10) != Some(&checked);
-    if !assign && note.is_none() && notes.as_array().unwrap().is_empty() {
+        && (update
+            || (!row.get::<_, bool>("external")
+                && row.get::<_, Option<&str>>("project_checked") != Some(&checked)));
+    if !assign && !update {
         return Ok(None);
     }
-    let mut item = json!({"key":format!("PILOT-{}",row.get::<_,i64>(0)),"context":row.get::<_,String>(1),
-        "title":title,"summary":summary,"revision":row.get::<_,i64>(4),"messages":messages,
-        "priority":row.get::<_,i16>(5),"deadline":row.get::<_,Option<String>>(6),"scheduled":row.get::<_,Option<String>>(7),
-        "manual":row.get::<_,Vec<String>>(15),"project":project,"choices":if assign{names}else{vec![]},
-        "task_note":note,"notes":notes,"checked":checked});
+    let context: &str = row.get("context");
+    let mut item = json!({"key":format!("PILOT-{}",row.get::<_,i64>("number")),"context":context,
+        "title":title,"summary":summary,"revision":row.get::<_,i64>("revision"),
+        "priority":row.get::<_,i16>("priority"),"deadline":row.get::<_,Option<String>>("deadline"),"scheduled":row.get::<_,Option<String>>("scheduled"),
+        "manual":row.get::<_,Vec<String>>("manual_fields"),"project":project,"choices":if assign{names}else{vec![]},
+        "task_note":note,"checked":checked});
+    if update {
+        let operator_note =
+            note.filter(|_| row.get::<_, Option<&str>>("note_origin") == Some("reader"));
+        let instructions = operator_note
+            .into_iter()
+            .chain(
+                notes
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .filter(|n| n["immediate"] == true)
+                    .filter_map(|n| n["note"].as_str()),
+            )
+            .collect::<Vec<_>>();
+        let (children, items) = tasks::step_permissions(&instructions);
+        item["allow_subtasks"] = json!(children);
+        item["allow_checklist"] = json!(items);
+        let mut dates = notes
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|n| db::note_deadline(n["note"].as_str()?, n["written_on"].as_str()?))
+            .collect::<Vec<_>>();
+        if let (Some(note), Some(day)) = (note, row.get::<_, Option<&str>>("note_day")) {
+            dates.extend(db::note_deadline(note, day));
+        }
+        item["allow_deadline_clear"] = json!(dates.iter().any(|d| d == "clear"));
+        dates.retain(|d| d != "clear");
+        if !dates.is_empty() {
+            item["deadline_dates"] = json!(dates);
+        }
+        if children || items {
+            let (existing_subtasks, existing_checklist) = tasks::existing_steps(tx, id)?;
+            item["existing_subtasks"] = json!(existing_subtasks);
+            item["existing_checklist"] = json!(existing_checklist);
+        }
+        if row.get::<_, bool>("from_mail") {
+            item["summary"] = Value::Null;
+        }
+        let sources = originals::messages(tx, id, context, &notes)?;
+        for (index, note) in notes.as_array_mut().unwrap().iter_mut().enumerate() {
+            let fields = note.as_object_mut().unwrap();
+            fields.remove("immediate");
+            // Do not consume a message note on the strength of other mail
+            // when its own original is unavailable or no longer permitted.
+            if fields.remove("has_source") == Some(Value::Bool(true))
+                && !sources.iter().any(|source| source["notes"][0] == index)
+            {
+                return Ok(None);
+            }
+        }
+        item["messages"] = Value::Array(sources);
+    } else {
+        item["messages"] = json!(messages);
+    }
+    item["notes"] = notes;
+    item["gdpr-strict"] = json!(row.get::<_, bool>("strict"));
     item["digest"] = json!(digest(&item)?);
-    item["gdpr-strict"] = json!(row.get::<_, bool>(16));
-    Ok(Some(item))
+    Ok(Some(Proposal {
+        input: item,
+        project_summaries: messages,
+    }))
 }
 
 pub(super) fn next_tasks(client: &mut Client, eligibility: &Eligibility) -> Result<Value> {
@@ -383,14 +485,32 @@ pub(super) fn next_tasks(client: &mut Client, eligibility: &Eligibility) -> Resu
     tx.query_one("SELECT pg_advisory_xact_lock(18720002)", &[])?;
     let mut pending = std::collections::BTreeSet::new();
     let mut work = vec![];
-    for row in tx.query("SELECT id FROM pilot.issues i JOIN pilot.contexts c ON c.name=i.context
-        WHERE NOT c.archived AND NOT i.completed AND NOT i.external_origin AND (c.requested_at IS NOT NULL OR (i.project IS NULL AND NOT i.project_manual
-         AND EXISTS(SELECT 1 FROM pilot.projects WHERE context=i.context)))
-        ORDER BY c.requested_at NULLS LAST,i.number",&[])?{
-        if let Some(item)=proposal(&mut tx,row.get(0))? {
+    let quick = eligibility
+        .allowed
+        .as_deref()
+        .is_some_and(|a| a == ["task_update"]);
+    let candidates = tx.query("SELECT id FROM pilot.issues i JOIN pilot.contexts c ON c.name=i.context
+        WHERE NOT c.archived AND NOT i.completed AND (
+            (i.note_pending AND i.note_origin IS NOT NULL) OR EXISTS (
+                SELECT FROM pilot.instructions n WHERE n.issue_id=i.id AND n.immediate AND n.consumed_at IS NULL
+            ) OR (NOT i.external_origin AND (c.requested_at IS NOT NULL OR
+                (NOT $1 AND i.project IS NULL AND NOT i.project_manual
+                 AND EXISTS(SELECT FROM pilot.projects WHERE context=i.context)))))
+        ORDER BY c.requested_at NULLS LAST,i.number", &[&quick])?;
+    for row in candidates {
+        if let Some(Proposal { input: item, .. }) = proposal(&mut tx, row.get(0))? {
             pending.insert(item["context"].as_str().unwrap().to_owned());
-            if work.len()<4 && eligibility.allows(task_activity(&item), item["gdpr-strict"] != false)
-                && !backoff(&mut tx,"task",item["key"].as_str().unwrap(),item["digest"].as_str().unwrap())?{
+            let activity = task_activity(&item);
+            if work.len() < 4
+                && (activity != "task_update" || eligibility.original_sources)
+                && eligibility.allows(activity, item["gdpr-strict"] != false)
+                && !backoff(
+                    &mut tx,
+                    "task",
+                    item["key"].as_str().unwrap(),
+                    item["digest"].as_str().unwrap(),
+                )?
+            {
                 work.push(item);
             }
         }
@@ -398,8 +518,9 @@ pub(super) fn next_tasks(client: &mut Client, eligibility: &Eligibility) -> Resu
     let names = pending.into_iter().collect::<Vec<_>>();
     if tx
         .query_opt(
-            "SELECT 1 FROM pilot.contexts WHERE requested_at IS NOT NULL LIMIT 1",
-            &[],
+            "SELECT 1 FROM pilot.contexts
+             WHERE requested_at IS NOT NULL AND NOT name=ANY($1) LIMIT 1",
+            &[&names],
         )?
         .is_some()
     {
@@ -424,7 +545,11 @@ pub(super) fn task(client: &mut Client, result: TaskResult) -> Result<Value> {
         return Ok(json!(false));
     };
     let id: Uuid = row.get(0);
-    let Some(input) = proposal(&mut tx, id)? else {
+    let Some(Proposal {
+        input,
+        project_summaries,
+    }) = proposal(&mut tx, id)?
+    else {
         return Ok(json!(false));
     };
     if input["digest"] != result.digest {
@@ -475,6 +600,10 @@ pub(super) fn task(client: &mut Client, result: TaskResult) -> Result<Value> {
         )
         .collect::<Vec<_>>();
     let clear_deadline = result.deadline.as_deref() == Some("clear");
+    ensure!(
+        !clear_deadline || input["allow_deadline_clear"] == true,
+        "Unrequested deadline removal"
+    );
     let deadline = result.deadline.as_ref().filter(|_| !clear_deadline);
     for (field, day) in [
         ("deadline", deadline),
@@ -489,18 +618,44 @@ pub(super) fn task(client: &mut Client, result: TaskResult) -> Result<Value> {
                 .iter()
                 .any(|k| k == field)
                 || input[field] == *day
-                || instructions.iter().any(|note| note.contains(day)),
+                || instructions.iter().any(|note| note.contains(day))
+                || (field == "deadline"
+                    && input["deadline_dates"]
+                        .as_array()
+                        .is_some_and(|dates| dates.iter().any(|date| date == day))),
             "A new date must appear in an operator note"
         );
     }
+    let permissions = (
+        input["allow_subtasks"] == true,
+        input["allow_checklist"] == true,
+    );
+    // A task update already considered all project choices. If none fit,
+    // record that decision against the revised task to avoid a second call.
+    let checked = match summary.as_deref() {
+        Some(text) if !choices.is_empty() && result.project.is_none() => {
+            digest(&(&input["title"], text, choices, project_summaries))?
+        }
+        _ => input["checked"].as_str().unwrap().to_owned(),
+    };
     tx.execute("UPDATE pilot.issues SET project=coalesce($2,project),project_checked=$3,
         summary=coalesce($4,summary),note_pending=note_pending AND NOT $5,
+        summary_from_mail=CASE WHEN $4::text IS NULL THEN summary_from_mail ELSE false END,
+        external_origin=external_origin OR EXISTS(SELECT FROM pilot.messages m WHERE m.issue_id=$1
+            AND (m.id LIKE 'imap:%' OR m.id LIKE 'slack:%')),
         priority=CASE WHEN 'priority'=ANY(manual_fields) THEN priority ELSE coalesce($6,priority) END,
         deadline=CASE WHEN 'deadline'=ANY(manual_fields) THEN deadline
                       WHEN $9 THEN NULL ELSE coalesce($7::text::date,deadline) END,
         scheduled=CASE WHEN 'scheduled'=ANY(manual_fields) THEN scheduled ELSE coalesce($8,scheduled) END
-        WHERE id=$1",&[&id,&result.project,&input["checked"].as_str(),&summary,&task_note,
+        WHERE id=$1",&[&id,&result.project,&checked,&summary,&task_note,
             &result.priority,&deadline,&result.scheduled,&clear_deadline])?;
+    tasks::add_steps(
+        &mut tx,
+        id,
+        permissions,
+        &result.subtasks,
+        &result.checklist,
+    )?;
     if count > 0 {
         let applied = tx.execute(
             "UPDATE pilot.instructions SET consumed_at=now() WHERE id=ANY($1)

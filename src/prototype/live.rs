@@ -571,6 +571,7 @@ impl Live {
                             | "flags"
                             | "mail"
                             | "model"
+                            | "task"
                             | "draft"
                             | "register"
                             | "worker"

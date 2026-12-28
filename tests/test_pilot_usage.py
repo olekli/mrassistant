@@ -82,8 +82,8 @@ class UsageTests(unittest.TestCase):
     def test_codex_skips_ineligible_rows_and_releases_stale_draft_lease(self):
         task = {"context": "prints", "task_note": None, "notes": [], "digest": "d"}
         rows = [
-            task | {"key": "strict", "gdpr-strict": True},
-            task | {"key": "ordinary", "gdpr-strict": False},
+            task | {"key": "strict", "title": "Secret task", "gdpr-strict": True},
+            task | {"key": "ordinary", "title": "Call Pat", "gdpr-strict": False},
         ]
         draft = {"id": "draft", "revision": 3, "gdpr-strict": True}
 
@@ -106,12 +106,78 @@ class UsageTests(unittest.TestCase):
             self.assertTrue(analysis.draft())
             cmd.assert_called_once()
             payload = cmd.call_args.args[1]["records"]
-            self.assertEqual([x["key"] for x in payload], ["ordinary"])
-            self.assertNotIn("gdpr-strict", payload[0])
+            self.assertEqual(payload, [{"title": "Call Pat", "index": 0}])
         mailbox.read.assert_not_called()
         self.assertEqual(adapter.call_args.args, ("draft_result",))
         self.assertIsNone(adapter.call_args.kwargs["result"])
         self.assertGreater(adapter.call_args.kwargs["retry_seconds"], 0)
+
+    def test_codex_task_update_only_uses_original_text_and_permitted_fields(self):
+        task = {
+            "key": "private-key",
+            "digest": "private-hash",
+            "context": "private-name",
+            "gdpr-strict": False,
+            "title": "Book room",
+            "summary": None,
+            "messages": [
+                dict(
+                    source="mail",
+                    date="2026-12-01",
+                    subject="Room 8",
+                    notes=[0],
+                    key="private-locator",
+                    fingerprint="private-fingerprint",
+                    summary="private generated summary",
+                )
+            ],
+            "notes": [
+                dict(
+                    id="private-id",
+                    note="Add checklist items for room setup",
+                    written_on="private-date",
+                    immediate=True,
+                )
+            ],
+            "task_note": None,
+            "choices": [],
+            "manual": [],
+            "allow_checklist": True,
+        }
+        mailbox = Mock()
+        mailbox.read.return_value = (b"Subject: Meeting\n\nBring chairs.", "hash", 0)
+        adapter = Mock(
+            side_effect=lambda op, **kw: [task] if op == "next_tasks" else True
+        )
+        analysis = Analysis(mailbox, adapter, {})
+        result = dict(
+            index=0,
+            project=None,
+            summary="Prepare room",
+            scheduled=None,
+            priority=None,
+            deadline=None,
+            checklist=["Bring chairs"],
+        )
+        with patch("analysis.codex", return_value=[result.copy()]) as cmd:
+            self.assertEqual(analysis.step(tasks_only=True), "task")
+            _, inputs, schema, _ = cmd.call_args.args
+            self.assertNotIn("private", str(inputs))
+            self.assertNotIn("immediate", str(inputs))
+            self.assertIn("Bring chairs", inputs["records"][0]["messages"][0]["body"])
+            self.assertNotIn("subtasks", schema["properties"])
+            task["task_note"] = "Due tomorrow"
+            task["deadline_dates"] = ["2027-01-01"]
+            cmd.return_value = [result | {"deadline": "2027-01-01"}]
+            self.assertEqual(analysis.step(tasks_only=True), "task")
+            self.assertEqual(cmd.call_args.args[1]["records"][0]["deadline_dates"], ["2027-01-01"])
+            cmd.return_value = [result | {"scheduled": "2027-01-01"}]
+            with self.assertRaises(ValueError):
+                analysis.step(tasks_only=True)
+            cmd.return_value = [result | {"subtasks": ["Unauthorised"]}]
+            with self.assertRaises(ValueError):
+                analysis.step(tasks_only=True)
+        self.assertEqual(adapter.call_args.args, ("delay",))
 
     def test_only_terminal_events_count(self):
         output = events(
@@ -318,6 +384,19 @@ Path(sys.argv[sys.argv.index("--output-last-message")+1]).write_text(json.dumps(
             capture(events({"type": "turn.completed", "usage": COUNTS}))
             if "body" in _schema["properties"]:
                 return [{"index": 0, "body": "Hello"}]
+            if "priority" in _schema["properties"]:
+                return [
+                    dict(
+                        index=0,
+                        project=None,
+                        summary="Test",
+                        scheduled=None,
+                        priority=None,
+                        deadline=None,
+                    )
+                ]
+            if "project" in _schema["properties"]:
+                return [{"index": 0, "project": None}]
             facts = {
                 "items": [],
                 "references": [],
@@ -375,6 +454,9 @@ Path(sys.argv[sys.argv.index("--output-last-message")+1]).write_text(json.dumps(
                         "context": "home",
                         "notes": notes,
                         "task_note": None,
+                        "choices": [],
+                        "manual": [],
+                        "messages": [],
                     }
                 ]
                 analysis.step()

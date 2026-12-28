@@ -6,6 +6,9 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
+mod steps;
+pub(super) use steps::{add_steps, existing_steps, step_permissions};
+
 pub(super) fn sample(tx: &mut Transaction, id: Uuid, message: &str) -> Result<()> {
     tx.query_one("SELECT pilot.sample_task($1,$2)", &[&id, &message])?;
     Ok(())
@@ -95,9 +98,15 @@ fn create(
         !title.is_empty() && title.chars().count() <= 350,
         "Use a task title of 1–350 characters"
     );
+    // A mixed parent can have linked external messages even if the task
+    // originated from primary mail. Child titles may include those sources.
     let row = tx.query_one(
-        "INSERT INTO pilot.issues(id,title,summary,category,context,parent_id,project)
-         VALUES ($1,$2,'','needs-action',$3,$4,$5) RETURNING number",
+        "INSERT INTO pilot.issues(id,title,summary,category,context,parent_id,project,external_origin)
+         VALUES ($1,$2,'','needs-action',$3,$4,$5,
+                 EXISTS(SELECT FROM pilot.issues WHERE id=$4 AND external_origin)
+                 OR EXISTS(SELECT FROM pilot.messages WHERE issue_id=$4
+                           AND (id LIKE 'imap:%' OR id LIKE 'slack:%')))
+         RETURNING number",
         &[&Uuid::new_v4(), &title, &context, &parent, &project],
     )?;
     Ok(row.get(0))
@@ -143,7 +152,13 @@ fn checklist(items: &mut Vec<Item>, action: &str, arg: &str) -> Result<()> {
     Ok(())
 }
 
-fn change(tx: &mut Transaction, edit: &Edit, action: &str, arg: &str) -> Result<i64> {
+fn change(
+    tx: &mut Transaction,
+    edit: &Edit,
+    action: &str,
+    arg: &str,
+    from_session: bool,
+) -> Result<i64> {
     if action == "new-task" {
         ensure!(
             edit.revision == 0 && db::context(tx, &edit.key)?,
@@ -213,8 +228,9 @@ fn change(tx: &mut Transaction, edit: &Edit, action: &str, arg: &str) -> Result<
         }
         "note" => {
             tx.execute(
-                "UPDATE pilot.issues SET note=nullif($2,''),note_pending=($2<>''),note_changed=now() WHERE id=$1",
-                &[&id, &arg],
+                "UPDATE pilot.issues SET note=nullif($2,''),note_pending=($2<>''),note_changed=now(),
+                 note_origin=CASE WHEN $3 THEN 'session' ELSE 'reader' END WHERE id=$1",
+                &[&id, &arg, &from_session],
             )?;
         }
         "parent" | "unparent" => {
@@ -270,7 +286,7 @@ pub(super) fn scoped_edit(
             ensure!(context == edit.key, "Invalid task context");
         } else {
             tx.query_opt(
-                "SELECT 1 FROM pilot.issues WHERE number=$1 AND context=$2 FOR UPDATE",
+                "SELECT 1 FROM pilot.issues WHERE number=$1 AND context=$2 AND NOT external_origin FOR UPDATE",
                 &[&number(&edit.key)?, &context],
             )?
             .context("Task unavailable")?;
@@ -279,7 +295,7 @@ pub(super) fn scoped_edit(
     if let Some(receipt) = db::begin_command(&mut tx, edit.request_id, &digest)? {
         return Ok(receipt);
     }
-    let n = change(&mut tx, edit, action, arg.trim())?;
+    let n = change(&mut tx, edit, action, arg.trim(), scope.is_some())?;
     let receipt =
         json!({"action":action,"issue":format!("PILOT-{n}"),"request_id":edit.request_id});
     db::finish_command(&mut tx, edit.request_id, &receipt)?;

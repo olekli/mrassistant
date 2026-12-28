@@ -431,8 +431,11 @@ assert "--ignore-user-config" in sys.argv and "apps" in sys.argv
 inputs=json.loads(sys.stdin.read().split("\\n",1)[1])
 assert "contexts" not in inputs
 record,=inputs["records"]
-assert record["task_note"]=="Daily note"
+assert record["task_note"] in ("Daily note", "Checklist: call caretaker")
+assert not record["messages"]  # The linked sender was explicitly suppressed.
 result=dict(index=0,summary="Daily note processed",project=None,priority=None,scheduled=None,deadline=None)
+if record["task_note"].startswith("Checklist"):
+ result.update(summary="Immediate note processed",checklist=["Call caretaker"])
 Path(sys.argv[sys.argv.index("--output-last-message")+1]).write_text(json.dumps({"results":[result]}))
 assert "--json" in sys.argv
 print(json.dumps({"type":"mrassistant.model","model":"offline-test"}))
@@ -473,13 +476,23 @@ print(json.dumps({"type":"turn.completed","usage":{"input_tokens":11,"cached_inp
         assert live["inference"]["blocked"]["mail_classify"] == "denied"
         assert live["pending_analysis"] == 1
         assert live["contexts"]["prints"]["notes"] == 3
+        # No update request or clock change. Use the actual background poller.
+        task = next(t for t in read(cli, "list")["todos"] if t["summary"] == "Daily note processed")
+        read(cli, "edit", task["key"], "--revision", str(task["revision"]),
+             "--request-id", str(uuid4()), "note Checklist: call caretaker")
+        wait_for(lambda: json.dumps(read(cli, "list")["todos"]), "Immediate note processed")
+        assert any(t["key"] == task["key"] and t["checklist"][-1]["text"] == "Call caretaker"
+                   for t in read(cli, "list")["todos"])
+        live_context = read(cli, "status")["live"]["contexts"]["prints"]
+        assert not live_context["pending"] and live_context["notes"] == 4
+        print("Passed immediate task instructions with no daily or manual request")
     finally:
         daemon.terminate()
         daemon.wait(timeout=10)
     assert daemon.returncode == 0
     usage = read(cli, "usage", "--since", "24h")
     totals = usage["totals"]
-    assert totals["calls"] == totals["measured"] == 1
+    assert totals["calls"] == totals["measured"] == 2
     assert totals["total_tokens"] == 16 * totals["calls"]
     assert totals["cached_input_tokens"] == 3 * totals["calls"]
     assert [row["activity"] for row in usage["activities"]] == ["task_update"]
@@ -860,7 +873,10 @@ def rehearse(root, binary, deployment_base=None):
                 "issue"
             ]
             assert read(cli, "status")["pending"] == 0
-            assert call("next_tasks") == []
+            (job,) = call("next_tasks", original_sources=True)
+            assert job["key"] == key and job["summary"] is None
+            assert job["messages"][0]["notes"] == [0]
+            assert not call("next_tasks", allowed=["task_update"])  # Old worker, no locators
             queued = call("flags")
             assert len(queued) == 1 and queued[0]["seen"]
             assert observed(imap, mailbox.validity, {10001, 10002, 10003}) == {
@@ -949,10 +965,10 @@ def rehearse(root, binary, deployment_base=None):
             assert get("root@demo.test")["contexts"] == ["prints", "studio-budget"]
             assert get("child@demo.test")["contexts"] == ["prints"]
             assert not get("child@demo.test")["triage_contexts"]
-            assert analysis.step() == "mail"
-            assert analysis.step() == "mail"
+            assert analysis.step(skip_tasks=True) == "mail"
+            assert analysis.step(skip_tasks=True) == "mail"
             assert "contexts" in messages[-2][1] and "contexts" not in messages[-1][1]
-            assert analysis.step() == "thread"
+            assert analysis.step(skip_tasks=True) == "thread"
             thread = get("child@demo.test")["thread"]
             assert get("child@demo.test")["thread_summaries"]
             assert (
@@ -979,22 +995,26 @@ def rehearse(root, binary, deployment_base=None):
             assert not read(cli, "session-project", "--context", "prints", "heating")[
                 "created"
             ]
-            assignment = call("next_tasks")[0]
-            assert assignment["choices"] == ["Heating"] and not assignment["notes"]
+            assignment = call("next_tasks", original_sources=True)[0]
+            assert assignment["choices"] == ["Heating"]
+            assert assignment["notes"][0]["note"] == "Use the service entrance"
+            assert assignment["messages"][0]["subject"] == "Wärmepumpe"
+            assert not call("task", result=dict(key=key,digest=job["digest"],summary="Outdated"))
             assert call(
                 "task",
                 result={
                     "key": key,
                     "project": "Heating",
+                    "summary": "Use the service entrance",
                     "digest": assignment["digest"],
                 },
             )
-            assert not call("next_tasks")
+            assert not call("next_tasks", original_sources=True)
             edit(key, "priority P1")
             edit(key, "deadline " + TOMORROW)
             edit(key, "schedule " + TODAY)
             edit(key, "note Use external lift")
-            assert not call("next_tasks")
+            assert call("next_tasks", original_sources=True)[0]["task_note"] == "Use external lift"
             with vim_reader(root, cli) as (keys, expect):
                 expect("Triage")
                 keys("Space", "u")
@@ -1003,12 +1023,9 @@ def rehearse(root, binary, deployment_base=None):
                 keys("Escape")
                 expect("Triage")
             update = read(cli, "update", "--context", "prints")
-            assert update["queued"] and update["open"][0]["pending_notes"] == 2
-            item = call("next_tasks")[0]
-            assert (
-                item["task_note"]
-                and item["notes"][0]["note"] == "Use the service entrance"
-            )
+            assert update["queued"] and update["open"][0]["pending_notes"] == 1
+            item = call("next_tasks", original_sources=True)[0]
+            assert item["task_note"] and not item["notes"] and item["summary"] == "Use the service entrance"
             proposal = {
                 "key": key,
                 "summary": "Use lift and service entrance",
@@ -1018,7 +1035,7 @@ def rehearse(root, binary, deployment_base=None):
             }
             edit(key, "priority P2")
             assert call("task", result=proposal) is False
-            proposal["digest"] = call("next_tasks")[0]["digest"]
+            proposal["digest"] = call("next_tasks", original_sources=True)[0]["digest"]
             assert call("task", result=proposal)
             assert not call("task", result=proposal)
             assert not call("next_tasks")
@@ -1155,7 +1172,10 @@ def rehearse(root, binary, deployment_base=None):
                 "Passed exact sender suppression, delayed extraction guards and no automated tasks"
             )
             edit(key, "note Daily note")
-            assert not call("next_tasks")
+            assert call("next_tasks", original_sources=True)
+            # A pre-upgrade primary note remains eligible for daily catch-up.
+            sql(container, "UPDATE pilot.issues SET note_origin=NULL WHERE note_pending")
+            assert not call("next_tasks", original_sources=True)
         source.shutdown()
         source.server_close()
         schedule = root / "scheduled.toml"

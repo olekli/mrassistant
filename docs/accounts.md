@@ -83,6 +83,8 @@ Use `mra smtp remove me@example.test` for one sender or `mra smtp disable` for a
 
 ## Optional additional sources
 
+If [background task updates](models.md#task-instructions) are enabled, saving task instructions can share excerpts of linked mail from additional inboxes and Slack threads with the model. The connectors remain read-only.
+
 Use separate protected credentials. The credential reference is an opaque local name. Match the configured endpoint exactly. Entries under `contexts` refer to the short name in the corresponding YAML editor. Create `work` in Contexts first or substitute an existing context.
 
 ```sh

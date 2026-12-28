@@ -75,6 +75,18 @@ Press `Tab` to focus **Correspondence**. Use `j` and `k` to compare incoming mes
 - Use `:attach` on a task to find mail or an unassigned draft. On a linked message, use `:reassign-task` or `:unlink-task` to correct a link. A reply draft follows its original message.
 - Add a checklist item for a small step. Use `:subtask Print the handouts` when the step needs its own status, priority or deadline. See [projects and subtasks](organizing.md#group-related-work).
 
+### Give instructions
+
+With [background task updates](models.md#task-instructions) enabled, applying **Needs action** or **Needs reply** with instructions queues an update immediately. Saving a task note or editing a linked message note does the same. Keep working while the model reads the original correspondence and updates the description. Your task title and manual settings stay intact.
+
+| What you want | What to type |
+| --- | --- |
+| Create a task with a priority and deadline | `:needs-action Prepare the workshop by 2027-01-15. P2` |
+| Give each step its own task | `:note Create subtasks for booking the room and ordering paper` |
+| Keep small steps on the current task | `:message-note Checklist: collect keys, test projector` |
+
+Ask for subtasks or a checklist explicitly in English or German. The worker can append up to 12 entries of each requested kind. Existing items keep their completion state, and the same title with different capitalization or spacing counts as a duplicate.
+
 ## Review a draft
 
 A `:needs-reply` choice with instructions on primary mail can request a draft when [background drafting](models.md) is active. An optional [session](sessions.md#use-the-session) can also prepare one. Check the original message and verify names, dates, amounts and promises yourself.

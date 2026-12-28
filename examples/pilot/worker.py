@@ -165,7 +165,7 @@ class Worker:
         while not self.stop.is_set():
             try:
                 delay = job()
-                if delay is not False or (name in ("draft", "similarity") and failures):
+                if delay is not False or (name in ("draft", "similarity", "task") and failures):
                     self.call("check", component=name, ok=True)
                 if failures:
                     print(f"{name} resumed", flush=True)
@@ -309,12 +309,17 @@ class Worker:
                 **dict.fromkeys(analysis.descriptions, False),
                 **{p["name"]: p.get("gdpr-strict") for p in self.policies},
             }
-            if analysis.step(threads_first=turns % 4 == 3):
+            if analysis.step(threads_first=turns % 4 == 3, skip_tasks=True):
                 turns += 1
                 return self.args.model_interval
             if analysis.backfill():
                 return self.args.model_interval
             return 8
+
+        def instructions():
+            # Keep task notes responsive during long mail scans or imports.
+            # An idle poll must not touch the state generation every two seconds.
+            return 1 if analysis.step(tasks_only=True) else False
 
         def start(name, job, interval, wait=False):
             threading.Thread(
@@ -366,6 +371,7 @@ class Worker:
             # An explicit draft request shouldn't wait behind a history import
             # or a long context refresh. Each generation is leased separately.
             start("draft", analysis.draft, 3)
+            start("task", instructions, 2)
             start("model", model, self.args.model_interval, True)
         if self.args.fetchmail_monitor:
             threading.Thread(target=self.monitor, daemon=True).start()

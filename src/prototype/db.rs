@@ -62,10 +62,11 @@ const MIGRATIONS: &[&str] = &[
     include_str!("028.sql"),
     include_str!("029.sql"),
     include_str!("030.sql"),
+    include_str!("031.sql"),
 ];
 
 mod review;
-pub(super) use review::{apply_review, email_me_deadline};
+pub(super) use review::{apply_review, email_me_deadline, note_deadline};
 
 // Each version authenticates the complete ordered prefix, including v1 databases.
 fn checksum(version: usize) -> String {

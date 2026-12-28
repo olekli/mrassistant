@@ -239,6 +239,17 @@ class BackfillTests(unittest.TestCase):
         self.assertEqual(model(), worker.args.model_interval)
         self.assertEqual(model(), 8)
         self.assertEqual(analysis.backfill.call_count, 2)
+        analysis.step.assert_called_with(threads_first=False, skip_tasks=True)
+        task = next(
+            t.kwargs["args"][1]
+            for t in thread.call_args_list
+            if t.kwargs["args"][0] == "task"
+        )
+        analysis.step.side_effect = ["task", None]
+        self.assertEqual(task(), 1)
+        self.assertIs(task(), False)
+        analysis.step.assert_called_with(tasks_only=True)
+        self.assertEqual(analysis.backfill.call_count, 2)
 
 
 if __name__ == "__main__":

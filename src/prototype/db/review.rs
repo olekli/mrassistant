@@ -9,6 +9,7 @@ use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 mod deadline;
+pub(in super::super) use deadline::note_deadline;
 
 // Resolve relative directives on the day the note was dictated, even when
 // the worker processes it later. A mistranscribed date keeps the default.
@@ -46,8 +47,8 @@ fn create_task(
         None
     };
     tx.execute(
-        "INSERT INTO pilot.issues(id,title,summary,category,context,external_origin,deadline)
-         VALUES ($1,$2,$3,$4,$5,$6,$7::text::date)",
+        "INSERT INTO pilot.issues(id,title,summary,category,context,external_origin,deadline,summary_from_mail)
+         VALUES ($1,$2,$3,$4,$5,$6,$7::text::date,true)",
         &[
             &id,
             &title,
@@ -383,7 +384,7 @@ pub(in super::super) fn apply_review(
         )?;
         if let Some(note) = arg {
             tx.execute(
-                "INSERT INTO pilot.instructions(id,issue_id,message_id,note) VALUES ($1,$2,$3,$4)",
+                "INSERT INTO pilot.instructions(id,issue_id,message_id,note,immediate) VALUES ($1,$2,$3,$4,true)",
                 &[&review.request_id, &issue, &msg.id, &note],
             )?;
         }
@@ -414,7 +415,7 @@ pub(in super::super) fn apply_review(
         None
     };
     let mut receipt = json!({"request_id":review.request_id, "issue":key, "created":created,
-                       "action":action,"note_pending":note_pending && !external});
+                       "action":action,"note_pending":note_pending});
     if action == "needs-reply"
         && !external
         && note_pending

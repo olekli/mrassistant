@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest.mock import Mock
 from uuid import uuid4
 
-from prototype_live import POLICIES, Adapter, Server, database, deploy, serve, sql
+from prototype_live import POLICIES, Adapter, Analysis, Server, database, deploy, serve, sql
 from test_pilot_accounts import CAL, MAIL
 
 EXTRA = """
@@ -157,7 +157,19 @@ def rehearse(root, binary, base):
                 revision=rows[ids[0]]["revision"],
             )
             assert call("flags") == [] and call("next_mail") == [] and call("next_threads") == []
-            assert call("next_tasks") == [] and call("next_draft") is None
+            assert call("next_draft") is None
+            (job,) = call("next_tasks", original_sources=True)
+            assert job["notes"][0]["note"] == "Sample"
+            assert job["messages"][0]["body"] == "Unique extra text"
+            # Another linked message cannot stand in for the annotated one.
+            sql(container, "UPDATE pilot.sources SET suppressed=true WHERE message_id='imap:work:12:1'")
+            assert not call("next_tasks", original_sources=True)
+            sql(container, "UPDATE pilot.sources SET suppressed=false WHERE message_id='imap:work:12:1'")
+            assert call("next_tasks", original_sources=True)[0]["notes"] == job["notes"]
+            # Simulate the pending local-only instruction on a pre-upgrade task.
+            sql(container, "UPDATE pilot.instructions SET immediate=false")
+            reader("update", context="events")
+            assert not call("next_tasks", original_sources=True)
             assert sql(container, "SELECT count(*) FROM pilot.drafts") == "0"
             assert sql(container, "SELECT count(*) FROM pilot.flag_queue") == "0"
             assert sql(container, "SELECT count(*) FROM pilot.issues WHERE external_origin") == "1"
@@ -217,9 +229,8 @@ def rehearse(root, binary, base):
             assert not call("next_mail") and not call("flags")
             print("Passed local receipt filing and manual correction on a read-only account")
 
-            # Secondary accounts never send instructions to the model. The
-            # deadline must already be correct at creation, including over a
-            # year boundary and a weekend.
+            # The deadline must already be correct at creation, including
+            # over a year boundary and a weekend.
             today = date.fromisoformat(reader("list")["planning"]["today"])
             december = date(today.year, 12, 22)
             if december < today:
@@ -257,7 +268,27 @@ def rehearse(root, binary, base):
                 tasks = {t["key"]: t for t in snapshot["todos"]}
                 assert tasks[receipt["issue"]]["deadline"] == expected, line
                 assert message.get("note") == (line.partition(" ")[2] or None)
-            assert call("next_tasks") == []
+            seen = []
+
+            def model(prompt, batch, schema):
+                (record,) = batch["records"]
+                (source,) = record["messages"]
+                assert source["source"] == "mail" and source["notes"] == [0]
+                assert source["body"] == "Unique extra text"
+                assert "imap:work:" not in str(batch)
+                seen.append(record["notes"][0]["note"])
+                return [dict(index=0, summary="Book the lecture room", project=None,
+                             priority=None, deadline=None, scheduled=None)]
+
+            analysis = Analysis(mock, call, {"events": "Lectures"}, model)
+            for _ in range(5):
+                assert analysis.step(tasks_only=True) == "task"
+            assert not analysis.step(tasks_only=True)
+            assert seen == [line.partition(" ")[2] for line, _ in cases[1:-1]]
+            assert not call("flags") and not call("next_draft")
+            assert sql(container, "SELECT count(*) FROM pilot.instructions WHERE consumed_at IS NULL") == "1"
+            mock.read.assert_not_called()
+            print("Passed immediate additional IMAP tasks without resubmitting historical notes")
             print(
                 "Passed isolated account cursor, search, reader, task, flag/draft exclusion and CalDAV replacement"
             )

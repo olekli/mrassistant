@@ -11,11 +11,20 @@ The operator offers two metered routes. **The API account pays for background ca
 | `mail_classify` | New mail, eligible text, available contexts and descriptions | A context, or a proposed task title for an authenticated Email Me message |
 | `mail_summary` and `thread_summary` | Message and thread excerpts | Reader summaries |
 | `order_extract` | Relevant correspondence and ledger data | Order and invoice processing information |
-| `task_update` and `project_assign` | Existing work, user notes, linked mail and project options | Suggested task fields and assignment |
+| `task_update` | One task, saved instructions, original correspondence and project choices | Revised description, requested priority or dates, project and explicitly requested steps |
+| `project_assign` | Existing task, message summaries and project choices | An existing project or no assignment |
 | `reply_draft` | Original message, explicit notes and available recipient guidance | An editable, unsent reply |
 | `mail_embed` | Eligible subject and body excerpts from a selected example and matching sender | Vectors used for similarity suggestions |
 
 The first seven activities use the [broker API](../inference-broker/api/openapi.yaml). The packaged operator supports reviewed Mistral EU routes through `api.eu.mistral.ai`. Embeddings use a separate adapter and credential at `api.mistral.ai`. Keep this distinction in mind when deciding whether to enable either service.
+
+### Task instructions
+
+The worker checks for new instructions every two seconds when idle. Each request covers one open task. The model receives your instructions separately from up to eight original messages or Slack threads in the same context. Annotated messages come first. The worker limits each excerpt to 9,000 characters, omits attachments and replaces links in the message text. For extra IMAP accounts it uses the stored text. For long Slack threads it keeps the original question and the latest replies.
+
+The first update omits any task description copied from a mail summary. Later updates can use the revised task description. The service rechecks the task, notes and correspondence before applying a result. An edit invalidates an older proposal. Only an explicit request in the reader can authorize the model to append subtasks or checklist items. [See example instructions](reader.md#give-instructions).
+
+Staged Triage choices wait for Apply. A note on an unlinked message waits for an open task. Manual and daily context updates can still process older primary notes. Upgrading to schema 31 leaves older Slack and extra IMAP notes local until edited. Primary reply drafting remains a separate activity.
 
 ## Choose a routing policy
 

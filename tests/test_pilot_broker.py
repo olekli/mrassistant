@@ -99,6 +99,173 @@ class ClientTests(unittest.TestCase):
     def ops(self, name):
         return [r.kwargs for r in self.call.call_args_list if r.args[0] == name]
 
+    def task_job(self):
+        source = {
+            "date": "2026-12-01",
+            "subject": "Rooms",
+            "summary": "private generated text",
+            "notes": [],
+        }
+        task = {
+            "key": "private-task",
+            "digest": "private-hash",
+            "context": "work",
+            "gdpr-strict": True,
+            "title": "Rooms",
+            "summary": None,
+            "messages": [
+                dict(
+                    source, source="mail", key="private-key", fingerprint="private-fp"
+                ),
+                dict(source, source="mail", body="Bring the code", notes=[0]),
+                dict(
+                    source,
+                    source="slack",
+                    posts=[dict(time="10:00", own=False, author="Jo", text="Room 8")],
+                ),
+            ],
+            "task_note": None,
+            "notes": [dict(id="private-id", note="Add subtasks for room setup. P2")],
+            "manual": [],
+            "choices": [],
+            "allow_subtasks": True,
+            "allow_checklist": False,
+            "existing_subtasks": ["Book room"],
+            "existing_checklist": [],
+        }
+        self.analysis.mailbox = Mock()
+        self.analysis.mailbox.read.return_value = (
+            b"Subject: Rooms\n\nPlease bring chairs. Add checklist items. https://private.test",
+            "private-fp",
+            1,
+        )
+        self.call.side_effect = lambda op, **kw: [task] if op == "next_tasks" else True
+        return task
+
+    def test_task_worker_uses_originals_and_only_permitted_lists(self):
+        self.task_job()
+
+        def fake(*args):
+            data = response(args[-1])
+            data["result"]["results"][0].update(
+                project=None,
+                scheduled=None,
+                deadline=None,
+                priority=2,
+                subtasks=["Bring chairs", "Bring the code"],
+            )
+            return 200, data
+
+        with patch("broker.exchange", side_effect=fake) as send:
+            self.assertEqual(self.analysis.step(tasks_only=True), "task")
+        (query,) = self.ops("next_tasks")
+        self.assertIs(query["original_sources"], True)
+        self.assertEqual(query["allowed"], ["task_update"])
+        self.assertFalse(self.ops("next_mail"))
+        self.assertFalse(self.ops("next_threads"))
+        payload = json.loads(send.call_args.args[-1])
+        self.assertIs(payload["gdpr-strict"], True)
+        self.assertEqual(payload["activity"], "task_update")
+        self.assertNotIn("private", str(payload))
+        (record,) = json.loads(payload["input"])["records"]
+        self.assertNotIn("summary", record)
+        self.assertEqual(record["existing_subtasks"], ["Book room"])
+        primary, secondary, slack = record["messages"]
+        self.assertIn("Please bring chairs", primary["body"])
+        self.assertEqual(secondary["body"], "Bring the code")
+        self.assertEqual(secondary["notes"], [0])
+        self.assertIn("Room 8", slack["body"])
+        fields = payload["output"]["schema"]["properties"]["results"]["items"]
+        self.assertIn("subtasks", fields["required"])
+        self.assertNotIn("checklist", fields["properties"])
+        self.assertNotIn("propose task creation", payload["system"])
+        (saved,) = self.ops("task")
+        self.assertEqual(
+            saved["result"]["subtasks"], ["Bring chairs", "Bring the code"]
+        )
+        self.assertEqual(saved["result"]["digest"], "private-hash")
+        self.assertTrue(self.ops("usage_finish")[0]["ok"])
+
+    def test_task_source_failure_defers_without_summary_fallback(self):
+        task = self.task_job()
+        self.analysis.mailbox.read.side_effect = FileNotFoundError()
+        with patch("broker.exchange") as send:
+            self.assertEqual(self.analysis.step(tasks_only=True), "delayed")
+            task["messages"] = ["legacy generated summary"]
+            self.assertEqual(self.analysis.step(tasks_only=True), "delayed")
+            send.assert_not_called()
+        self.assertFalse(self.ops("usage_start"))
+        self.assertFalse(self.ops("task"))
+        self.assertEqual(len(self.ops("delay")), 2)
+
+    def test_separate_task_loop_leaves_project_assignment_to_regular_worker(self):
+        task = self.task_job()
+        assignment = dict(
+            task,
+            key="project",
+            notes=[],
+            messages=[],
+            choices=["Venue"],
+            allow_subtasks=False,
+        )
+        self.call.side_effect = lambda op, **kw: (
+            [assignment]
+            if op == "next_tasks" and kw["allowed"] == ["task_update"]
+            else [task, assignment]
+            if op == "next_tasks"
+            else True
+        )
+
+        def fake(*args):
+            data = response(args[-1])
+            data["result"]["results"] = [dict(index=0, project="Venue")]
+            return 200, data
+
+        with patch("broker.exchange", side_effect=fake) as send:
+            self.assertIsNone(self.analysis.step(tasks_only=True))
+            self.assertEqual(self.analysis.step(skip_tasks=True), "task")
+            send.assert_called_once()
+        self.analysis.mailbox.read.assert_not_called()
+        self.assertNotIn("task_update", self.ops("next_tasks")[1]["allowed"])
+        self.assertEqual(self.ops("usage_start")[0]["activity"], "project_assign")
+        self.assertFalse(self.ops("next_mail"))
+
+    def test_task_steps_require_authorization_and_valid_single_line_titles(self):
+        task = self.task_job()
+        task["allow_checklist"] = True
+        task["allow_deadline_clear"] = True
+        task["task_note"] = "Bitte Checkliste anlegen, ohne Frist"
+        result = dict(
+            index=0,
+            summary="Prepare room",
+            project=None,
+            scheduled=None,
+            deadline="clear",
+            priority=2,
+            subtasks=[],
+            checklist=["Test the projector"],
+        )
+        validate("task_update", task, result)
+        for invalid in (
+            {"allow_checklist": False},
+            {"allow_checklist": 1},
+            {"allow_deadline_clear": False},
+            {"allow_deadline_clear": 1},
+        ):
+            with self.assertRaises(ValueError):
+                validate("task_update", task | invalid, result)
+        for titles in (
+            ["First\nSecond"],
+            ["   "],
+            ["a" * 351],
+            ["step"] * 13,
+            [{}],
+            None,
+            "A",
+        ):
+            with self.assertRaises(ValueError):
+                validate("task_update", task, result | {"checklist": titles})
+
     def email_me_job(self):
         self.analysis.mailbox = Mock()
         self.analysis.mailbox.body.return_value = "Sam bis morgen anrufen."

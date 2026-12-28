@@ -433,8 +433,7 @@ def rehearse(root, binary, base):
                 assert todo(key)["deadline"] == expected
 
                 def process_note(deadline):
-                    read(cli, "update", "--context", "prints")
-                    job = next(t for t in call("next_tasks") if t["key"] == key)
+                    job = next(t for t in call("next_tasks", original_sources=True) if t["key"] == key)
                     (note,) = job["notes"]
                     result = dict(
                         key=key,
@@ -451,9 +450,14 @@ def rehearse(root, binary, base):
                     "UPDATE pilot.instructions SET created_at='2025-12-31 23:30:00+00' "
                     "WHERE message_id='test2@demo.test' AND consumed_at IS NULL",
                 )
+                sql(container, "INSERT INTO pilot.projects VALUES ('prints','Unrelated')")
                 assert process_note(None) == "2026-01-01"
+                assert not any(t["key"] == key for t in call("next_tasks", original_sources=True))
+                sql(container, "DELETE FROM pilot.projects WHERE name='Unrelated'")
                 assert todo(key)["deadline"] == expected
-                review(mid, "message-note Finish by 2027-01-31")
+                review(mid, "message-note Finish by the end of January 2027")
+                (proposal,) = [t for t in call("next_tasks", original_sources=True) if t["key"] == key]
+                assert proposal["deadline_dates"] == ["2027-01-31"]
                 process_note("2027-01-31")
                 assert todo(key)["deadline"] == "2027-01-31"
                 review(mid, "message-note Remove the time limit")
@@ -464,7 +468,7 @@ def rehearse(root, binary, base):
                 read(cli, "edit", key, "--revision", revision, "deadline 2027-02-12")
                 process_note("2027-02-28")
                 assert todo(key)["deadline"] == "2027-02-12"
-                print("Passed action deadlines, task reuse and delayed overrides")
+                print("Passed action deadlines, task reuse and immediate note overrides")
 
                 review("test4@demo.test")
                 job = call("next_draft")
@@ -652,8 +656,8 @@ def rehearse(root, binary, base):
                 assert get(late_mid)["issue"] is None and not get(late_mid)["seen"]
                 assert get(f"<reply:{late}>")["issue"] == receipt["issue"]
                 read(cli, "update", "--context", "prints")
-                proposal = next(t for t in call("next_tasks") if t["key"] == receipt["issue"])
-                assert "Copy evidence" not in proposal["messages"]
+                proposal = next(t for t in call("next_tasks", original_sources=True) if t["key"] == receipt["issue"])
+                assert all(row["subject"] != "Late" for row in proposal["messages"])
                 review(late_mid, "message-note Keep this explicit note")
                 assert get(late_mid)["issue"] == receipt["issue"]
                 print("Passed delayed task-copy deduplication and explicit note preservation")

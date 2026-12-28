@@ -294,7 +294,7 @@ pub(super) fn status(
     client.execute(
         "UPDATE pilot.live SET inference_mode=$1,inference_checked=now(),
         inference_revision=$2,inference_blocked=$3,
-        problems=CASE $1 WHEN 'off' THEN problems-'inference'-'draft'-'model'
+        problems=CASE $1 WHEN 'off' THEN problems-'inference'-'draft'-'model'-'task'
             WHEN 'codex' THEN problems-'inference' ELSE problems END",
         &[&mode, &revision, &json!(blocked)],
     )?;

@@ -170,6 +170,10 @@ def fake(body):
             result["summary"] = (
                 "Confirm Friday" if row["notes"] or row["task_note"] else None
             )
+            if "subtasks" in props:
+                result["subtasks"] = ["Arrange access"]
+            if "checklist" in props:
+                result["checklist"] = ["Collect keys", "Check heating"]
         elif "project" in props:
             assert set(row) == {"index", "title", "summary", "choices", "messages"}
             result = {"index": 0, "project": "Heating"}
@@ -385,9 +389,9 @@ def rehearse(root, binary, base, lab, *, strict_trial=False):
                 review(first)
                 assert not call("next_draft")
                 assert analysis.draft() and draft(first)["reply"]["state"] == "ready"
+                assert not call("next_tasks", original_sources=True)
+                assert analysis.step(tasks_only=True) == "task"
                 read(cli, "session-project", "--context", "prints", "Heating")
-                assert not call("next_tasks") and analysis.step() == "task"
-                read(cli, "update", "--context", "prints")
                 assert not call("next_tasks") and analysis.step() == "task"
                 review(other, "add-context prints", "spare-bin")
                 assert get(other)["contexts"] == ["prints"]
@@ -516,6 +520,14 @@ def rehearse(root, binary, base, lab, *, strict_trial=False):
             assert analysis.draft() and draft(root_id)["reply"]["state"] == "ready"
             assert "me@signup.test" not in str(lab.calls[-1])
             assert not status()["sender_online"]
+            assert analysis.step(tasks_only=True) == "task"
+            note_call = lab.calls[-1]
+            (submitted,) = json.loads(note_call["messages"][1]["content"])["records"]
+            assert "summary" not in submitted and "Freitag passt." not in str(submitted)
+            assert "PRIVATE_CANARY Freitag?" in submitted["messages"][0]["body"]
+            assert submitted["messages"][0]["notes"] == [0]
+            assert submitted["notes"] == [{"note": "Bitte Freitag bestätigen"}]
+            assert not analysis.step(tasks_only=True)
             child = add(3, "Re: Heating", root_id)
             assert scan() == 1 and get(child)["issue"] == key
             assert not get(child)["triage_contexts"]
@@ -524,7 +536,7 @@ def rehearse(root, binary, base, lab, *, strict_trial=False):
             read(cli, "session-project", "--context", "prints", "Heating")
             assert analysis.step() == "task"
             read(cli, "update", "--context", "prints")
-            assert analysis.step() == "task"
+            assert not analysis.step()
             assert read(cli, "list")["todos"][0]["summary"] == "Confirm Friday"
             usage = read(cli, "usage")
             assert {
@@ -549,8 +561,8 @@ def rehearse(root, binary, base, lab, *, strict_trial=False):
                 )
                 == "7"
             )
+            assert all("HIDDEN_QUOTE" not in str(c) for c in lab.calls if c is not note_call)
             for value in (
-                "HIDDEN_QUOTE",
                 "sentinel",
                 root_id,
                 key,
@@ -662,14 +674,14 @@ def rehearse(root, binary, base, lab, *, strict_trial=False):
             # or note consumption can slip through, even for valid JSON.
             while analysis.step():
                 pass
-            read(cli, "update", "--context", "prints")
+            review(other, "message-note Confirm Sunday")
             arrived.clear()
             release.clear()
             lab.answer = hang
             with ThreadPoolExecutor(1) as pool:
                 future = pool.submit(analysis.step)
                 assert arrived.wait(3)
-                task = call("next_tasks")
+                task = call("next_tasks", original_sources=True)
                 assert not task or task[0]["key"] != get(other)["issue"]
                 review(other, "message-note Confirm Saturday")
                 release.set()
@@ -684,6 +696,16 @@ def rehearse(root, binary, base, lab, *, strict_trial=False):
                 == "1"
             )
             print("Passed edit during generation with unconsumed instructions")
+
+            review(other, "message-note Create subtasks and a checklist")
+            assert analysis.step(tasks_only=True) == "task"
+            task = next(t for t in read(cli, "list")["todos"] if t["key"] == get(other)["issue"])
+            assert [v["text"] for v in task["checklist"]] == ["Collect keys", "Check heating"]
+            children = [t for t in read(cli, "list")["todos"] if t["parent"] == task["key"]]
+            assert [t["title"] for t in children] == ["Arrange access"]
+            assert children[0]["project"] == task["project"] == "Heating"
+            assert not analysis.step(tasks_only=True)
+            print("Passed immediate original-source broker update and explicit append-only steps")
 
             # Simulate the worker exiting between dispatch and receipt. After
             # lease expiry no process can re-lease this draft by accident.
@@ -815,6 +837,7 @@ def rehearse(root, binary, base, lab, *, strict_trial=False):
             print("Passed per-item recovery and usage after upstream size rejection")
 
             call("check", component="model", ok=False)
+            call("check", component="task", ok=False)
             call("check", component="inference", ok=False)
             call("inference_status", mode="off", blocked={})
             assert status()["inference"]["mode"] == "off" and not status()["problems"]

@@ -25,11 +25,13 @@ static DIRECTIVE: LazyLock<Regex> = LazyLock::new(|| {
     let pattern = r"(?ix)
         \b(?P<clear>(?:no|without)\s+(?:a\s+)?deadline
             |(?:keine|ohne)\s+(?:deadline|frist)
-            |deadline\s*[:=]?\s*(?:clear|none))\b
+            |deadline\s*[:=]?\s*(?:clear|none)
+            |(?:clear|remove)\s+(?:the\s+)?(?:deadline|time\s+limit)
+            |(?:frist|deadline)\s+entfernen)\b
         |(?:\b(?:deadline|due(?:\s+date)?|by|until|bis(?:\s+zum)?|frist|fällig|spätestens)\b\s*[:=]?\s*|^)
          (?P<day>
              (?:\d{4}-\d{2}-\d{2}|\d{1,2}\.\d{1,2}\.\d{4}|today|tomorrow|heute|morgen|übermorgen)\b
-            |(?P<number>\d{1,2})(?:st|nd|rd|th|\.)?\s+(?:of\s+)?(?P<month>MONTHS)\b
+            |(?:(?P<number>\d{1,2})(?:st|nd|rd|th|\.)?|(?:the\s+)?end|ende)\s+(?:of\s+)?(?P<month>MONTHS)\b
              (?:\.?(?:,\s*|\s+)(?P<year>\d{4})\b)?\.?
          )";
     Regex::new(&pattern.replace("MONTHS", &MONTHS.concat().join("|"))).unwrap()
@@ -39,25 +41,57 @@ fn named_date(
     fields: &regex::Captures<'_>,
     today: impl FnOnce() -> Result<NaiveDate>,
 ) -> Result<NaiveDate> {
-    let day = fields["number"].parse().context("Invalid deadline")?;
+    let day = fields
+        .name("number")
+        .map(|n| n.as_str().parse::<u32>())
+        .transpose()?;
     let name = fields["month"].to_lowercase();
     let month = MONTHS
         .iter()
         .position(|aliases| aliases.contains(&name.as_str()))
         .context("Invalid deadline month")? as u32
         + 1;
+    let in_year = |year| match day {
+        Some(day) => NaiveDate::from_ymd_opt(year, month, day),
+        None => (28..=31)
+            .rev()
+            .find_map(|day| NaiveDate::from_ymd_opt(year, month, day)),
+    };
     if let Some(year) = fields.name("year") {
         let year = year.as_str().parse().context("Invalid deadline year")?;
-        return NaiveDate::from_ymd_opt(year, month, day).context("Invalid deadline");
+        return in_year(year).context("Invalid deadline");
     }
 
     // Missing years use the next occurrence including the local Apply day.
     // Leap days can be eight years apart across a non-leap century.
     let today = today()?;
     (today.year()..=today.year() + 8)
-        .filter_map(|year| NaiveDate::from_ymd_opt(year, month, day))
+        .filter_map(in_year)
         .find(|date| *date >= today)
         .context("Invalid deadline")
+}
+
+fn directive(note: &str) -> Option<regex::Captures<'_>> {
+    let note = note.trim();
+    DIRECTIVE
+        .captures_iter(note)
+        .filter(|m| {
+            m.name("day")
+                .is_none_or(|day| day.start() > 0 || day.end() == note.len())
+        })
+        .last()
+}
+
+// For an existing task only an explicit direction provides date evidence.
+// Resolve relative dates on the note's local day, including after a retry.
+pub(in super::super::super) fn note_deadline(note: &str, written_on: &str) -> Option<String> {
+    let fields = directive(note)?;
+    if fields.name("clear").is_some() {
+        return Some("clear".into());
+    }
+    resolve(&fields, || Ok(written_on.parse()?))
+        .ok()
+        .map(|d| d.to_string())
 }
 
 pub(super) fn initial(
@@ -66,40 +100,13 @@ pub(super) fn initial(
     instruction: Option<&str>,
     today: impl FnOnce() -> Result<NaiveDate>,
 ) -> Result<Option<String>> {
-    let note = instruction.unwrap_or("").trim();
     // Only a standalone date or an explicit deadline cue should displace
     // the default. A date mentioned in the work description may be unrelated.
-    let directive = DIRECTIVE
-        .captures_iter(note)
-        .filter(|m| {
-            m.name("day")
-                .is_none_or(|day| day.start() > 0 || day.end() == note.len())
-        })
-        .last();
-    let date = if let Some(fields) = directive {
-        let Some(day) = fields.name("day") else {
+    let date = if let Some(fields) = directive(instruction.unwrap_or("")) {
+        if fields.name("clear").is_some() {
             return Ok(None);
-        };
-        let day = day.as_str().to_lowercase();
-        match day.as_str() {
-            _ if fields.name("month").is_some() => named_date(&fields, today)?,
-            "today" | "heute" => today()?,
-            "tomorrow" | "morgen" => today()?
-                .checked_add_days(Days::new(1))
-                .context("Invalid deadline")?,
-            "übermorgen" => today()?
-                .checked_add_days(Days::new(2))
-                .context("Invalid deadline")?,
-            _ => NaiveDate::parse_from_str(
-                &day,
-                if day.contains('.') {
-                    "%d.%m.%Y"
-                } else {
-                    "%Y-%m-%d"
-                },
-            )
-            .context("Invalid deadline. Use YYYY-MM-DD or DD.MM.YYYY")?,
         }
+        resolve(&fields, today)?
     } else {
         crate::triage_decision::source_date(Some(header), timestamp)?
             .checked_add_days(Days::new(3))
@@ -109,9 +116,49 @@ pub(super) fn initial(
     Ok(Some(date.to_string()))
 }
 
+fn resolve(
+    fields: &regex::Captures<'_>,
+    today: impl FnOnce() -> Result<NaiveDate>,
+) -> Result<NaiveDate> {
+    let day = fields["day"].to_lowercase();
+    Ok(match day.as_str() {
+        _ if fields.name("month").is_some() => named_date(fields, today)?,
+        "today" | "heute" => today()?,
+        "tomorrow" | "morgen" => today()?
+            .checked_add_days(Days::new(1))
+            .context("Invalid deadline")?,
+        "übermorgen" => today()?
+            .checked_add_days(Days::new(2))
+            .context("Invalid deadline")?,
+        _ => NaiveDate::parse_from_str(
+            &day,
+            if day.contains('.') {
+                "%d.%m.%Y"
+            } else {
+                "%Y-%m-%d"
+            },
+        )
+        .context("Invalid deadline. Use YYYY-MM-DD or DD.MM.YYYY")?,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn existing_tasks_use_the_day_of_the_note_and_have_no_default() {
+        let day = |text| note_deadline(text, "2026-12-31");
+        assert_eq!(day("By tomorrow").as_deref(), Some("2027-01-01"));
+        assert_eq!(
+            day("Finish by the end of January 2027").as_deref(),
+            Some("2027-01-31")
+        );
+        assert_eq!(day("Bis Ende Februar 2028").as_deref(), Some("2028-02-29"));
+        assert_eq!(day("Frist entfernen").as_deref(), Some("clear"));
+        assert_eq!(day("Verify documents"), None);
+        assert_eq!(day("Due 31 Feb"), None);
+    }
 
     #[test]
     fn uses_message_calendar_day_even_across_offset_weekend_and_year_boundaries() {
@@ -212,9 +259,17 @@ mod tests {
             "keine Frist",
             "Send it without a deadline",
             "deadline clear",
+            "Remove the time limit",
+            "Frist entfernen",
+            "Clear the deadline",
         ] {
+            assert_eq!(note_deadline(text, "2026-12-31").as_deref(), Some("clear"));
             assert_eq!(resolve(text).unwrap(), None, "{text}");
         }
+        assert_eq!(
+            note_deadline("no deadline, actually due 2027-01-01", "2026-12-31").as_deref(),
+            Some("2027-01-01")
+        );
         assert!(resolve("Deadline 2027-02-29").is_err());
     }
 }
