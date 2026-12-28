@@ -1,44 +1,114 @@
 # A first pass through the reader
 
-Start with `mrassistant app`. The top bar lists contexts. `M` counts messages awaiting triage and `T` counts open tasks. The footer selects a view. Startup opens the first context with a triage queue or **Briefing** when every queue is empty.
+[Documentation](README.md) · [Keyboard shortcuts](shortcuts.md) · [Contexts and planning](organizing.md)
 
-## Learn six moves
+Once you’ve [connected your desktop](desktop.md), run `mrassistant app`. The top bar answers **where am I working?** The bottom bar answers **what am I looking at?** You can switch from Triage to Mail or Task without leaving your current context.
 
-| Keys | Result |
+In the examples, `studio 6M 3T` means six messages in Triage and three open tasks. The `M` count includes staged messages until you apply your choices. The screenshots use a fictional print studio, simulated services and the built-in reader without session panes. A new installation starts empty.
+
+| To get around | Keys |
 | --- | --- |
-| `Ctrl-Space` / `Ctrl-t` | Previous / next context |
-| `Space c` / `Space m` | Select a context / mode in its bar. Type a prefix, use `Tab` to complete or `j` and `k` to cycle. `Enter` accepts. |
-| `j` / `k`, `l` / `h`, `Esc` | Move down / up, open / return, cancel |
-| `/` / `//` | Find in the current selection / search across contexts. `n` and `N` move between matches. Session handles its own slash commands. |
-| `:`, `Tab`, `?` | Show valid commands, complete a command, open searchable help |
-| `:q` / `Ctrl-w d` | Quit the reader / leave the workspace |
+| Choose a context or view | `Space c` or `Space m`, then type a prefix and press `Enter`. `Tab` completes it. |
+| Move down or up | `j` or `k` |
+| Open, go back or cancel | `l`, `h` or `Esc` |
+| See commands for this selection | Type `:` and press `Tab` to complete a command. |
+| Look up a key | Press `?`, then `/` to search the help screen. |
+| Quit | Type `:q` and press `Enter`. Review staged decisions first if you want to keep them. |
 
-Uppercase means Shift. `Ctrl-w U` means Ctrl and w together, then uppercase U. If your terminal or OS intercepts a key, use the selection bars. In `:config` edit the context order, previous and next bindings and confirmation for similar mail. Set `EDITOR` to a trusted local editor that waits until the document closes.
+## Try a task first
 
-## Make your first task
+No mailbox or model account is required. With nothing to triage, the app opens in **Briefing**. Use `Space c` to choose `misc`, then `Space m` to choose **Task**. Type each command in the reader and press `Enter`.
 
-With an empty installation choose `misc`, then **Task**. Type `:new-task Check a sample receipt`, set `:priority P2` and `:deadline YYYY-MM-DD` using an actual date. Add a note with `:note Verify the total` and a checklist entry with `:item File a copy`. Use `:subtask` for a nested task. Use `x` to complete or reopen. This works without an AI account. Use `Alt-b` for **Briefing**, ordered across contexts by deadline and priority. It includes the overdue, today and tomorrow sections even when empty. Use `:filter attention` or `:filter all`.
+1. `:new-task Check the room booking` creates a task. Select it with `j` or `k` if needed.
+2. `:priority P2` sets its priority. Use `:deadline 2026-10-15` with a date of your choice.
+3. `:note Ask about equipment` adds a task note. `:item Check head count` adds one checklist item. Toggle that item with `:check 1`.
+4. Press `Alt-b` to find the task in Briefing. Press `l` on its row to open it in its own context. `Esc` takes you back.
 
-## Review a message
+When you finish, use `x` on the task row. It leaves Briefing. You can reopen it with `x` in Task. **The same key ignores a message in Triage.** Check the highlighted row and the shortcut bar before acting.
 
-Once a [mailbox](accounts.md) is active, use `u` for **Triage**. It contains unread, unassigned work in the selected context. Mail already linked to a task, confirmed sent copies and mail handled by a specialized ledger stay accessible in **Mail**. A note you send yourself can still need review. Mail history is scoped to the current context. Use `:older` and `:newer` to page through it.
+## Triage a conversation
 
-1. Select the first message marked `N`. Choose `A` to acknowledge, `x` to ignore this message or `X` for its exact sender. To create a task, type `:needs-action Verify the paperwork` or `:needs-reply Confirm Friday afternoon`. In the automatic drafting configuration a reply note can produce a draft. No message is sent by this choice.
-2. The row stays in the queue. `✓` means staged and `~` marks a suggestion. The reader advances and shows the choice and note alongside the message. Return to replace a choice or repeat it to clear it. `:wrong-context` moves a misfiled message, `:add-context` deliberately adds another context, and `:assign-task` attaches it to existing work. Omit a name to use the picker.
-3. Review with `:apply` for this context or `W` for all contexts, then `Enter`. Check suggested choices too. `Esc` cancels review. This is the point at which the server applies the decisions. Writes back to the mailbox require the operator's separate opt-in.
-4. Open **Task** with `t` or the mode picker. Use `Tab` to move to correspondence and `l` to open a message. The list includes linked incoming and outgoing messages and associated drafts. Use `:deadline clear` to remove a deadline. An action without a date normally gets a deadline three days after the message date.
+With a [connected inbox](accounts.md), startup opens the first context in header order that has work to review. Press `u` to return to Triage. Messages appear oldest first, with the cursor on the first undecided row.
 
-In **Mail**, `H` toggles HTML and text, `U` searches for links and `B` opens a browser copy when available. External links can reveal information to their destination. `:sync` explains the status in the footer. A scan is a local archive check. It cannot certify that remote intake succeeded.
+Triage is for unread messages that still need a decision. Replies already linked to a task appear in its correspondence. Messages handled by a ledger go there directly. You can still find both in **Mail**.
+
+![Studio triage with a room request selected. Ack, Action and Reply are staged. The three N rows are still undecided.](screenshots/triage.png)
+
+Read the original message below the list. At least 108 terminal columns give the decision its own pane on the right when there is enough height. In a narrower window the reader shows a staged choice above the message.
+
+| What the message needs | What to do in Triage |
+| --- | --- |
+| Nothing further | `A` acknowledges it. It remains available as correspondence. |
+| A reply | Press `R`, type your instructions and press `Enter`. You can also type `:needs-reply` followed by a space and your instructions. |
+| Work other than a reply | `:needs-action Pick two paper colours by 2026-10-16` creates a task with that deadline when applied. |
+| An existing task | `:assign-task` opens a searchable picker. Linking a thread can bring in other messages too. |
+| A different context | `:wrong-context` moves it for review. `:add-context` also keeps the current assignment. Omit the name to choose from a list. |
+| No further consideration | `x` ignores this message across contexts. `X` suppresses past and future mail from the exact From address. |
+
+For a new `:needs-action` task the default deadline is **three calendar days after the message date**. Use an explicit date after `by` or write `no deadline` to override it. A reply task has no such default. You can [change either date](organizing.md#choose-what-to-work-on) later.
+
+### Review before applying
+
+A choice advances the cursor and leaves the row in place. `N` means the row needs a decision. A check mark and a label such as `[Reply]` show a choice. A tilde in the label marks a suggestion. Move back with `k` and pick another action to replace the choice. Repeat the same action or use `:clear` to clear it.
+
+- Use `:apply` to review this context, or `W` to review choices across all contexts. **Suggestions count too.** Press `Esc` to revise the batch.
+- Press `Enter` on the review screen to apply. Unchosen rows stay in Triage. If the batch stops partway through, check the confirmed count and review the remaining choices.
+- The reader advances to the next context with pending messages. When all queues are clear, it opens Briefing. Applying a batch never sends a reply.
+
+Decisions persist in mrassistant. Changing the primary inbox’s read flags requires [separate opt-in](accounts.md#read-flags). Additional inboxes and Slack are read-only. A reply task for those sources reminds you to answer in the original app.
+
+### Handle similar mail
+
+With [embeddings enabled](models.md#stage-similarity-separately), `:ignore-similar` saves an example from an eligible sender. **Saving the example is separate from applying the queue.** It can share excerpts of this message and eligible unread mail from that sender with Mistral. The example defaults to Acknowledge and matches default to Ignore. They stay visible for review and you can override each one.
+
+Use `:unignore-similar` on a flagged message to remove the sender’s examples and flags. For a blanket sender rule created with `X`, use `:allow-sender` in Mail. Lifting that rule allows future messages through. It does not restore previously ignored content.
+
+## Work from the task
+
+Choose **Task** in the message’s context with `t`. You can also open a task directly from Briefing or global search.
+
+![The selected room booking has a deadline, a checklist and a message note on the left. The unsent reply is open on the right.](screenshots/task.png)
+
+Press `Tab` to focus **Correspondence**. Use `j` and `k` to compare incoming messages, your linked replies and unsent drafts. Press `l` to expand a message. Use `Esc` to back out and `Tab` to return to the task. The reader remembers your selected message for each task.
+
+- Press `i` on the task to edit its note. With an incoming message selected, `i` edits the note attached to that message. Your instructions stay separate from the sender’s words.
+- Use `:attach` on a task to find mail or an unassigned draft. On a linked message, use `:reassign-task` or `:unlink-task` to correct a link. A reply draft follows its original message.
+- Add a checklist item for a small step. Use `:subtask Print the handouts` when the step needs its own status, priority or deadline. See [projects and subtasks](organizing.md#group-related-work).
 
 ## Review a draft
 
-Open **Outbox** from the mode bar or with `Ctrl-w O`. Review the actual text and headers. `i` edits the body in your local editor. `f` selects the sending account and `c` edits Cc. `p` records a salutation and sign-off and `P` opens relationship notes. Use `R` to review proposed updates. Notes are shared across sending accounts for the same recipient and context. Only an explicit save makes them preferences.
+A `:needs-reply` choice with instructions on primary mail can request a draft when [background drafting](models.md) is active. An optional [session](sessions.md#use-the-session) can also prepare one. Check the original message and verify names, dates, amounts and promises yourself.
 
-When a sender has been enabled, `s` opens the send review. Check From, To, Cc and any always-Bcc recipient. `y` confirms the displayed message. `d` instead starts a discard review. If delivery is uncertain, check the sending account before taking any further action. A lost final receipt can mean the remote server already accepted the message.
+![Outbox shows one draft and two sent messages. The selected reply to Maya is marked Draft · not sent and linked to task PILOT-42.](screenshots/outbox.png)
 
-## Optional views
+1. Choose **Outbox** with `Space m`, or press `Ctrl-w O` in the workspace. Drafts and recent delivery records share the list.
+2. Press `i` to edit the body in your local `$EDITOR`. Use `f` to choose From and `c` to edit Cc. A single exact match to your addresses in the original To or Cc takes precedence over a context default. Otherwise you may need to choose a sender.
+3. With [outbound mail configured](accounts.md#optional-outbound-mail), press `s` to review sending. Check **From, To, Cc, any Always BCC address, subject and body**. Press `y` only when you want to send this version. `Esc` cancels. Use `d` for a separate discard review.
+4. If you see **Delivery uncertain**, check the sending account before retrying. The server may have accepted the email even though its final acknowledgement was lost. Follow [delivery recovery](troubleshooting.md#delivery-recovery).
 
-- **Session** opens inside its own context. `Alt-h` starts or focuses it and `Alt-l` returns. `Ctrl-w z` toggles the split. `Ctrl-w S` opens controls and `Ctrl-w U` selects local files. Read [session limits](sessions.md) before uploading. Session availability depends on enrollment, login and context policy.
-- **Calendar** shows configured appointments and planned work. Use the arrow keys to select a day and `T` for today. Source calendars are read-only.
-- **Ledger** is available for contexts with a ledger. Orders collect purchases, deliveries and returns. Invoices include standalone receipts. Check the original correspondence before relying on an extracted amount or return date.
-- **Configuration** is reached through `:config`. Add a context under Contexts, then open its description in the editor. Configure the [account references](accounts.md) separately from the credentials held by the operator.
+For future drafts, `p` sets greeting and sign-off preferences. `P` opens Markdown notes about the relationship and tone for this recipient in this context, shared across sending accounts. Use `R` to browse recipient files and review proposed edits. Saving notes and sending a message require separate decisions.
+
+## Bring a task into a session
+
+If your operator has enabled [Codex or Mistral Vibe](sessions.md#use-the-session), you can keep a task open while you discuss it. Use the normal `mrassistant app` workspace. Check the context first. Its session has access to that context’s tools and files.
+
+1. Press `Alt-h` to start or focus the session. Use `Ctrl-w z` to toggle the split and `Alt-l` to focus the reader.
+2. Select **Confirm the River Room** in Task and press `Space i`. This stages a short reference with the task key, title, priority, status and dates. The original mail and your instructions stay out of the pasted text.
+3. When you see the provider’s input line, press `Ctrl-w P` to paste. Add a request such as *Read Maya’s original email and compare it with the draft. Which questions have I left unanswered?* Review the prompt before submitting it.
+4. Press `Ctrl-w O` to check a draft in Outbox. Use `Ctrl-w S` for session status, provider choice, pending reviews and stopping. Returning to the reader can leave the session running.
+
+For a local file, press `Ctrl-w U`. Type part of its name, use completion and check the destination context before approving the upload. The [file transfer guide](desktop.md#file-transfers) explains where downloads land and how to verify receipt. Only share material you are comfortable disclosing to the selected provider.
+
+## Find it again
+
+Press `m` for **Mail**, the history of the selected context. An unread message can appear here without needing triage. It might already be linked to a task, belong to a ledger or fall outside the initial review period. Use `:thread` to see related messages, `:older` and `:newer` to page through history.
+
+- `/room` searches the current view. In the Mail list it searches that context’s archive. Inside an expanded message it searches the text.
+- `//room` searches across contexts. It can find tasks, appointments, orders, financial documents, mail and Slack conversations. Archive matches can arrive after the other results.
+- Choose a result with the arrow keys and press `Enter`, or press `Esc` to stay where you were. In Session, slash commands belong to the provider. Press `Alt-l` to return to the reader first.
+
+![Global search for room finds the booking task, two appointments and three messages. The selected task will open in studio.](screenshots/search.png)
+
+For HTML email use `H` to switch between text and rendered HTML, `U` to inspect links and `B` to open a local browser copy when available. Following a link contacts its destination.
+
+If something looks missing, check the footer. **Sync** is the age of the last successful primary IMAP pull. **Scan** describes only a local archive check. Use `:sync` to inspect failed or late checks, skipped messages, optional Fetchmail monitoring and pending flag changes. See [mail troubleshooting](troubleshooting.md#mail-tasks-and-effects).

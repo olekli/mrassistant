@@ -19,6 +19,19 @@ sys.path.insert(0, str(ROOT / "deploy/render"))
 import cli
 from bundle import build
 
+# Only these reviewed captures of the synthetic inbox belong in the source.
+# Replacing a capture requires another visual check for personal data.
+SCREENSHOTS = {
+    "docs/screenshots/briefing.png": "7371d96d3d4d81b341a1fcbf8da17c30eb4ce6bab81ae9d5547f13dde8bb9810",
+    "docs/screenshots/calendar.png": "eb4e52421a8343e48d64fd688500788053ce238b274e57bcd31e99b9da0c9565",
+    "docs/screenshots/invoices.png": "f89711657fa0cd1879f568dd047cf9e2104301df0a80dc9c330cf36619abd914",
+    "docs/screenshots/orders.png": "740163c9ae264d0f230907f9ed3fc3db72a7efcf3f549255c19e888d7bebd107",
+    "docs/screenshots/outbox.png": "62667de04d633bc5ccc5880ac5000e1f2e055c8111cd41adbcee7595f7b30fa0",
+    "docs/screenshots/search.png": "86e2e83da72c57700cd3fa506c4603cedeb4bd7ce337ffa5dc4889c1d6340d75",
+    "docs/screenshots/task.png": "6cf7dc39e9d7321c522a8d270add05083d1736460d5c80e7cad81250edcffdf6",
+    "docs/screenshots/triage.png": "df01c001e0f55d4942fe08bccfbf90593432916c9399e28b25b1a8e164b943b1",
+}
+
 
 def require(ok, message):
     if not ok:
@@ -36,6 +49,16 @@ def git(*arguments):
             "GIT_NO_REPLACE_OBJECTS": "1",
         },
     )
+
+
+def check_content(name, blob):
+    digest = hashlib.sha256(blob).hexdigest()
+    if name in SCREENSHOTS:
+        require(digest == SCREENSHOTS[name], "Review screenshot " + name)
+    elif name != "examples/pilot/mrassistant.icns":
+        require(b"\0" not in blob, "Review binary " + name)
+        blob.decode("utf-8")
+    return digest
 
 
 def clean_source():
@@ -81,9 +104,7 @@ def clean_source():
             "Review " + name,
         )
         blob = loc.read_bytes()
-        if name != "examples/pilot/mrassistant.icns":
-            require(b"\0" not in blob, "Review binary " + name)
-            blob.decode("utf-8")
+        digest = check_content(name, blob)
         if mode == "100755":
             require(blob.startswith(b"#!"), "Review executable " + name)
         require(
@@ -95,17 +116,28 @@ def clean_source():
         require(actual == oid, "Unchecked bytes for " + name)
         tracked[name] = {
             "mode": int(mode[-3:], 8),
-            "sha256": hashlib.sha256(blob).hexdigest(),
+            "sha256": digest,
             "size": len(blob),
         }
+    require(SCREENSHOTS.keys() <= tracked.keys(), "Missing tracked screenshots")
     return revision, tracked
 
 
 def guides():
     commands = blocks = links = 0
+    images = set()
     docs = [*ROOT.glob("*.md"), *(ROOT / "docs").rglob("*.md")]
     for path in sorted(docs):
         body = path.read_text()
+        for alt, ref in re.findall(r"!\[([^\]]*)\]\(([^)]+)\)", body):
+            image = (path.parent / ref).resolve()
+            require(
+                alt.strip() and ROOT in image.parents, f"Check image in {path.name}"
+            )
+            name = image.relative_to(ROOT).as_posix()
+            require(name in SCREENSHOTS, "Review image " + name)
+            check_content(name, image.read_bytes())
+            images.add(name)
         for ref in re.findall(r"\]\(([^)]+)\)", body):
             if ref.startswith("https://"):
                 continue
@@ -156,6 +188,7 @@ def guides():
                         f"{path.name} · {line}\n{err.getvalue()}"
                     ) from error
                 commands += 1
+    require(images == SCREENSHOTS.keys(), "Unreferenced screenshots")
     require(commands > 30 and links > 30, "Incomplete operator guides")
     print(
         f"Checked {len(docs)} guides, {links} links, {blocks} examples and {commands} operator commands"

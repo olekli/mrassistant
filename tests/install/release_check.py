@@ -14,7 +14,9 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "deploy/render"))
+sys.path.insert(0, str(ROOT / "release"))
 from bundle import Error, build, verify
+from check import SCREENSHOTS, check_content
 
 
 def encoded(value):
@@ -22,6 +24,19 @@ def encoded(value):
 
 
 class Artifacts(unittest.TestCase):
+    def test_only_reviewed_reader_captures_are_accepted(self):
+        name = "docs/screenshots/triage.png"
+        image = (ROOT / name).read_bytes()
+        self.assertEqual(check_content(name, image), SCREENSHOTS[name])
+        with self.assertRaisesRegex(ValueError, "Review screenshot"):
+            check_content(name, image + b"additional data")
+        for path in ("docs/screenshots/other.png", "triage.png", "docs/reader.md"):
+            with (
+                self.subTest(path=path),
+                self.assertRaisesRegex(ValueError, "Review binary"),
+            ):
+                check_content(path, image)
+
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)

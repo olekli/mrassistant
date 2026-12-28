@@ -1,5 +1,9 @@
 # Release notes
 
+## Unreleased
+
+- [Illustrated reader guide](docs/reader.md), [keyboard shortcuts](docs/shortcuts.md) and [documentation index](docs/README.md) with separate paths for desktop users and operators.
+
 ## 0.2.0-rc.1
 
 Private source candidate for evaluation on one Linux node. Read [measurements and limitations](docs/tested.md) before choosing a placement.

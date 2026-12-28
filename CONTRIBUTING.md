@@ -44,6 +44,12 @@ MRA_TEST_IMAGES="$IMAGES" MRA_TEST_KEY="$KEY" ./tests/check.sh images
 
 This uses temporary Docker tags and runs the provider programs with synthetic credentials and networking disabled. Keep everything under `tests/` out of deployed images. Never pass an actual provider credential to a test.
 
+## Update the reader guides
+
+Start with the [documentation index](docs/README.md). Check the examples in the built-in reader with the default keys. Keep the walkthrough and [shortcut reference](docs/shortcuts.md) consistent with `?` in each view.
+
+Use an isolated test account and synthetic fixtures for screenshots. The current images show the packaged reader in a true-color terminal, 102–120 columns wide, with simulated mail, tasks, calendar and draft data. Capture only the terminal contents. Leave login prompts, credentials, personal mail and machine details out of the picture. Check the full-size PNG and its metadata, write descriptive alt text and link it with a relative path. After review, update the matching SHA-256 entry in [the release check](release/check.py). Run the guide and release checks below and `python3 -IB tests/install/release_check.py`.
+
 ## Review a change
 
 - Include a focused regression test. Keep state migrations contiguous, immutable after release and compatible with the [recovery path](docs/operations.md). Update [image inputs](deploy/images/inputs.json) if a runtime file changes location.

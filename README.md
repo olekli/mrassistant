@@ -1,24 +1,52 @@
 # mrassistant
 
-mrassistant brings email, tasks and an optional AI terminal together in a keyboard-driven reader. Each context has its own instructions, task list and correspondence. A cross-context Briefing groups tasks by deadline. The starter configuration includes `misc` for unmatched mail and separate order and invoice ledgers.
+mrassistant is a keyboard-driven terminal app for turning email and Slack conversations into tasks. Read a message, decide what it needs and move on. When you return to the task, the original conversation, your notes and any draft reply are together.
 
-**0.2.0-rc.1 is a single-owner release candidate.** Start with a disposable installation and a test mailbox. The base system has no provider login, no model budget, no mailbox connection and no outgoing mail. You can try the reader before enabling any of them.
+Keep work and home in separate **contexts**, each with its own inbox, tasks and instructions. One **Briefing** shows what’s due across all of them.
 
-## Choose where to run it
+[Reader guide](docs/reader.md) · [Keyboard shortcuts](docs/shortcuts.md) · [Installation](docs/README.md#install-mrassistant) · [All documentation](docs/README.md)
 
-| Placement | Server | Reader | Start here |
-| --- | --- | --- | --- |
-| Local Linux | Single-node K3s on the workstation | Linux on the same machine | [Local Linux](docs/local-linux.md) |
-| Separate server | Dedicated Linux machine running K3s | Linux or macOS over a private network | [Client and server](docs/server.md) |
-| Existing cluster | One selected Linux node in an operator-managed Kubernetes cluster | Linux or macOS over private HTTPS | [Existing Kubernetes](docs/existing.md) |
+## Work through your inbox
 
-The desktop is a native command-line app. It opens your browser for login and uses HTTPS and WebSockets. The server stores mail, tasks and context workspaces. Only the operator needs Kubernetes access. A Mac can be a reader. Running the server locally on macOS is outside this release.
+**Triage** opens on the first message that needs a decision. Acknowledge it, ignore it, link it to an existing task or create a new one. Each choice stays visible while you move down the list.
 
-Read [how it works](docs/architecture.md) and [the rehearsal results and limitations](docs/tested.md) before choosing a placement. A Kubernetes administrator, the host and the person who controls the signing keys are trusted. A reader login grants full access to the owner's data and approvals.
+![Triage in the studio context. Three messages have decisions and three still need one. Maya’s email is on the left and the instructions for a reply are on the right.](docs/screenshots/triage.png)
 
-## Connect to a configured installation
+Maya can hold a room until noon. To stage the reply shown above, press `R` on her undecided message, type `Confirm 14:00 for twelve. Request a drying rack.` and press `Enter`. The reader advances. Press `k` to go back and change your choice.
 
-Get the server origin, issuer and verified public CA from your operator. Follow [desktop setup](docs/desktop.md) for dependencies and certificate trust. From a verified copy of this source, as your desktop user, run
+When you’re ready, press `W` to review choices across all contexts and `Enter` to apply them.
+
+## Pick up where you left off
+
+Applying **Needs reply** creates a task. Give it a deadline, put it in a project or break it into subtasks and checklist items. Press `Tab` to move between the task and its correspondence.
+
+![The Print workshop project, a task to confirm the River Room, its checklist and three linked messages. The selected reply is still a draft.](docs/screenshots/task.png)
+
+With [automatic drafting](docs/models.md) enabled, your instructions can produce an editable reply. Open **Outbox** to check the sender, recipients and wording. **Sending requires a separate confirmation for each message.**
+
+## See what’s due across contexts
+
+Switch contexts with `Ctrl-Space` and `Ctrl-t`, or press `Alt-b` for **Briefing**. It groups open tasks by deadline and orders them by priority within each date. When there’s nothing to triage, the app opens here.
+
+![Briefing across studio, home, orders and invoices. The room confirmation is due today, ahead of tomorrow’s return and printing tasks.](docs/screenshots/briefing.png)
+
+Select the room booking and press `l` to go straight to its task. Press `Esc` to return to the same spot in Briefing.
+
+## What else can I do?
+
+- **Find a conversation.** Open Mail for the current context. Use `/` to search here or `//` to [search across contexts](docs/reader.md#find-it-again).
+- **Plan your week.** Check [calendar appointments](docs/organizing.md#check-the-week) alongside the dates you set for your tasks.
+- **Track purchases and receipts.** Follow [deliveries and returns](docs/organizing.md#follow-an-order) or find [invoices and receipts](docs/organizing.md#find-a-receipt-without-an-order) alongside the original messages.
+- **Automate routine work.** [Optional background processing](docs/models.md) can file mail, summarise threads and turn [Email Me transcriptions](docs/models.md#optional-email-me-task-capture) into tasks.
+- **Work with an assistant.** Open a [Codex or Mistral Vibe session](docs/reader.md#bring-a-task-into-a-session) in the selected context to inspect correspondence, work with files or prepare a draft.
+
+The screenshots show the built-in reader with fictional data and optional integrations. You can triage mail and manage tasks without an AI account.
+
+## Get started
+
+**0.2.0-rc.1 is a single-owner release candidate.** Start with a disposable installation and a test mailbox. You can [try a task](docs/reader.md#try-a-task-first) before enabling mail, sending, models or sessions.
+
+**Already have a server?** Follow [desktop setup](docs/desktop.md) for Linux or macOS. From a verified checkout with the prerequisites installed and the server certificate trusted, replace the example address with your private server’s origin.
 
 ```sh
 cargo install --locked --path . --bin mrassistant
@@ -26,14 +54,6 @@ mrassistant login https://assistant.test
 mrassistant app
 ```
 
-Substitute your actual private origin. Use `?` for help in the reader. The [quick start](docs/reader.md) walks through a message, a task and a draft.
+**Setting up your own installation?** Choose [local Linux with K3s](docs/local-linux.md), [a separate Linux server](docs/server.md) or [an existing Kubernetes cluster](docs/existing.md). The [installation guide](docs/README.md#install-mrassistant) covers the common steps and a [six-message practice inbox](docs/sample-inbox.md). Review [where your data goes](docs/architecture.md) before connecting personal accounts.
 
-## Operator guide
-
-1. [Build or verify the source and OCI images](docs/build.md). The base installation uses seven images including the private login service.
-2. Follow the placement guide above and the [shared installation procedure](docs/install.md). Check the target cluster, run the disposable probe, review the plan and verify the HTTPS route.
-3. Try the [six-message sample inbox](docs/sample-inbox.md) on a disposable installation or [connect the first mailbox](docs/accounts.md). Preview the import before committing. Enable flag updates and a sender separately.
-4. Optionally add [model processing](docs/models.md), [isolated sessions and private Git repositories](docs/sessions.md), additional accounts or the [compatible external issuer](docs/identity.md).
-5. [Back up and rehearse recovery](docs/operations.md). Keep a verified encrypted copy away from the node and store the decryption identity separately.
-
-See [troubleshooting](docs/troubleshooting.md), the [security policy](SECURITY.md) and [contributor checks](CONTRIBUTING.md). The source is licensed under [Apache-2.0](LICENSE). See [NOTICE](NOTICE) and [third-party components](THIRD_PARTY.md) before redistributing binaries, provider CLIs or container images.
+[Release notes](CHANGELOG.md) · [Tested platforms and limits](docs/tested.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Apache-2.0](LICENSE) · [Notice](NOTICE) · [Third-party components](THIRD_PARTY.md)
