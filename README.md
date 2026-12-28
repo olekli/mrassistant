@@ -1,10 +1,12 @@
 # mrassistant
 
-mrassistant is a keyboard-driven terminal app for turning email and Slack conversations into tasks. Read a message, decide what it needs and move on. When you return to the task, the original conversation, your notes and any draft reply are together.
+mrassistant is a keyboard-driven terminal app for turning email and Slack conversations into tasks. Each task keeps the original conversation, your notes and any draft reply together.
 
 Keep work and home in separate **contexts**, each with its own inbox, tasks and instructions. One **Briefing** shows what’s due across all of them.
 
-[Reader guide](docs/reader.md) · [Keyboard shortcuts](docs/shortcuts.md) · [Installation](docs/README.md#install-mrassistant) · [All documentation](docs/README.md)
+With [background AI](#what-the-ai-does-in-the-background) enabled, **Mistral** can file incoming mail by context, summarise threads and draft replies from your instructions. You can also [start an AI session](#start-an-ai-session) with **Mistral Vibe** or **OpenAI Codex** to work through a task alongside the reader.
+
+[Reader guide](docs/reader.md) · [Keyboard shortcuts](docs/shortcuts.md) · [Deployment](#deployment) · [Installation](docs/README.md#install-mrassistant) · [All documentation](docs/README.md)
 
 ## Work through your inbox
 
@@ -30,21 +32,60 @@ Switch contexts with `Ctrl-Space` and `Ctrl-t`, or press `Alt-b` for **Briefing*
 
 ![Briefing across studio, home, orders and invoices. The room confirmation is due today, ahead of tomorrow’s return and printing tasks.](docs/screenshots/briefing.png)
 
-Select the room booking and press `l` to go straight to its task. Press `Esc` to return to the same spot in Briefing.
+Select the room booking and press `l` to open its task. Press `Esc` to return to the same spot in Briefing.
 
-## What else can I do?
+Planning the week? Check your [calendar appointments](docs/organizing.md#check-the-week). Looking for a conversation? Use `/` to search the current view or `//` to [search across contexts](docs/reader.md#find-it-again).
 
-- **Find a conversation.** Open Mail for the current context. Use `/` to search here or `//` to [search across contexts](docs/reader.md#find-it-again).
-- **Plan your week.** Check [calendar appointments](docs/organizing.md#check-the-week) alongside the dates you set for your tasks.
-- **Track purchases and receipts.** Follow [deliveries and returns](docs/organizing.md#follow-an-order) or find [invoices and receipts](docs/organizing.md#find-a-receipt-without-an-order) alongside the original messages.
-- **Automate routine work.** [Optional background processing](docs/models.md) can file mail, summarise threads and turn [Email Me transcriptions](docs/models.md#optional-email-me-task-capture) into tasks.
-- **Work with an assistant.** Open a [Codex or Mistral Vibe session](docs/reader.md#bring-a-task-into-a-session) in the selected context to inspect correspondence, work with files or prepare a draft.
+## What the AI does in the background
 
-The screenshots show the built-in reader with fictional data and optional integrations. You can triage mail and manage tasks without an AI account.
+[Background processing](docs/models.md) runs on the server, even when the reader is closed. It uses the Mistral API, with usage limits and billing separate from interactive sessions. You can enable either feature independently.
+
+| When | What happens |
+| --- | --- |
+| New mail arrives | Sender rules and known threads take precedence. For unassigned mail, the AI uses your context descriptions to choose one destination. Unmatched mail goes to `misc`. |
+| A conversation develops | Short summaries highlight requests in individual messages and what’s still open in the thread. |
+| You add instructions to **Needs reply** | For mail in your primary inbox, the AI uses the original email, your instructions and any recipient preferences to prepare an editable draft in Outbox after you apply the choice. |
+| You organise tasks | The AI can assign a task to an existing project. During a context update (`Space u`), it can use your notes to revise the task summary, priority and dates. Your manual settings take precedence. |
+| A purchase or receipt arrives | The AI extracts details such as delivery status, return deadlines and amounts for the [order](docs/organizing.md#follow-an-order) and [invoice](docs/organizing.md#find-a-receipt-without-an-order) ledgers. |
+
+Two features have their own opt-in settings.
+
+- [Ignore similar](docs/reader.md#handle-similar-mail) flags messages that resemble your example from the same sender. You can change the suggested action in Triage.
+- [Email Me task capture](docs/models.md#optional-email-me-task-capture) turns qualifying voice transcriptions into tasks automatically, skipping Triage.
+
+## Start an AI session
+
+With the room booking open, press `Alt-h` to start or focus a session in `studio`. Use `Ctrl-w z` to see the task and the session side by side. Try asking the assistant to check the draft before you send it.
+
+> Read Maya’s original email on PILOT-42 and compare it with my draft. Have I answered all her questions? What do I still need to do before noon?
+
+The assistant can look up messages and tasks in the selected context, work with its files and prepare a revised draft. Press `Alt-l` to return to the reader or `Ctrl-w O` to review the reply in Outbox. You decide whether to send it.
+
+Use `Ctrl-w S` to choose an available provider or stop the session. Within a context, **Mistral Vibe** and **OpenAI Codex** share the same files and keep separate conversation histories. Switching providers stops the current session, so save your work first.
+
+See [session setup](docs/sessions.md#enroll-one-or-both-providers) to enable either or both providers. The [reader guide](docs/reader.md#bring-a-task-into-a-session) shows how to share a task reference or upload a file.
+
+## Deployment
+
+The **reader** and your editor run on your Linux or macOS computer. You sign in through a browser. The reader connects to a private gateway over HTTPS and secure WebSockets. You can use the app without an SSH account or Kubernetes credentials.
+
+The **Kubernetes cluster** runs the server on one Linux node. Shared services sync mail, store messages and tasks in PostgreSQL and run optional background processing. They keep working when you close the reader, as long as the server stays awake.
+
+**Each context runs its AI session in a separate Kubernetes Pod.** Starting a session in `studio` launches a Pod in that context’s namespace. Its tools can access the studio’s mail and tasks. A session in `home` gets its own Pod and workspace. Files and conversation histories persist when you stop a session.
+
+For a new installation, the guides use K3s to run Kubernetes on a single machine.
+
+| Where to run the server | What that means for you |
+| --- | --- |
+| [K3s on your Linux workstation](docs/local-linux.md) | Run the reader and server on one computer. Background work pauses when it sleeps. |
+| [K3s on a separate Linux server](docs/server.md) | Keep sync running while your laptop is off. Connect over a private network or VPN. |
+| [An existing Kubernetes cluster](docs/existing.md) | Use one compatible Linux node and the cluster’s storage and networking. |
+
+See the [architecture and data flows](docs/architecture.md) for what stays on the desktop, what the cluster stores and what providers can receive. [Session Pods have internet access](docs/sessions.md#access-and-boundaries).
 
 ## Get started
 
-**0.2.0-rc.1 is a single-owner release candidate.** Start with a disposable installation and a test mailbox. You can [try a task](docs/reader.md#try-a-task-first) before enabling mail, sending, models or sessions.
+**0.2.0-rc.1 is a single-owner release candidate.** The screenshots show the built-in reader with fictional data and optional integrations. You can [try a task](docs/reader.md#try-a-task-first) before connecting a mailbox and use Triage and Task without an AI account.
 
 **Already have a server?** Follow [desktop setup](docs/desktop.md) for Linux or macOS. From a verified checkout with the prerequisites installed and the server certificate trusted, replace the example address with your private server’s origin.
 
@@ -54,6 +95,6 @@ mrassistant login https://assistant.test
 mrassistant app
 ```
 
-**Setting up your own installation?** Choose [local Linux with K3s](docs/local-linux.md), [a separate Linux server](docs/server.md) or [an existing Kubernetes cluster](docs/existing.md). The [installation guide](docs/README.md#install-mrassistant) covers the common steps and a [six-message practice inbox](docs/sample-inbox.md). Review [where your data goes](docs/architecture.md) before connecting personal accounts.
+**Setting up your own installation?** Choose a [deployment](#deployment), then follow the [installation guide](docs/README.md#install-mrassistant). Start with the [six-message practice inbox](docs/sample-inbox.md) on a separate, disposable installation.
 
 [Release notes](CHANGELOG.md) · [Tested platforms and limits](docs/tested.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Apache-2.0](LICENSE) · [Notice](NOTICE) · [Third-party components](THIRD_PARTY.md)

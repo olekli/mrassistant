@@ -1,6 +1,6 @@
 # How mrassistant works
 
-A single owner uses the terminal reader from one or more personal computers. The reader connects to one installation on a Linux node. The same services run in [all three placements](../README.md). Local Linux binds the frontend to loopback. A remote installation uses a private network. The desktop user needs neither a shell on the node nor cluster permissions.
+A single owner uses the terminal reader from one or more personal computers. The reader connects to one installation on a Linux node. The same services run in [all three deployments](../README.md#deployment). Local Linux binds the frontend to loopback. A remote installation uses a private network. The desktop user needs neither a shell on the node nor cluster permissions.
 
 ```text
 Desktop                                  Selected Kubernetes node

@@ -141,7 +141,8 @@ def guides():
         for ref in re.findall(r"\]\(([^)]+)\)", body):
             if ref.startswith("https://"):
                 continue
-            target = (path.parent / ref.partition("#")[0]).resolve()
+            # A fragment-only link refers to the current guide.
+            target = (path.parent / (ref.partition("#")[0] or path.name)).resolve()
             require(
                 ROOT in target.parents
                 and (target.is_file() or (target.is_dir() and any(target.iterdir()))),

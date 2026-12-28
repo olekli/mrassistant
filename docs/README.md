@@ -13,6 +13,7 @@
 | Locate an old message or a task in another context | [Search the reader](reader.md#find-it-again) |
 | Add a context or change the order and shortcuts | [Set up your contexts](organizing.md) |
 | Review deadlines, appointments, purchases and receipts | [Briefing, Calendar and the ledgers](organizing.md#choose-what-to-work-on) |
+| Understand which work the AI can do automatically | [Background AI](../README.md#what-the-ai-does-in-the-background) and [what data it uses](models.md#know-what-will-be-processed) |
 | Work with Codex or Mistral Vibe | [Bring a task into a session](reader.md#bring-a-task-into-a-session) and [transfer files](desktop.md#file-transfers) |
 
 ## Install mrassistant

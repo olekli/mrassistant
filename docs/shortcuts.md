@@ -20,6 +20,7 @@ These are the default keys for the built-in reader. **Press `?` for help with th
 | `/` / `//` | Find here / search across contexts. Use arrows and `Enter` in global results. |
 | `n` / `N` | Next / previous local match |
 | `r` | Refresh the reader |
+| `Space u` | Request a [context update](../README.md#what-the-ai-does-in-the-background) to process pending task and message notes |
 | `:config` / `:login` / `:sync` | Open settings / sign in again / inspect mail sync |
 | `:q` | Quit |
 
