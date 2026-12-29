@@ -273,18 +273,20 @@ def rehearse(root, binary, base):
             def model(prompt, batch, schema):
                 (record,) = batch["records"]
                 (source,) = record["messages"]
-                assert source["source"] == "mail" and source["notes"] == [0]
+                assert source["source"] == "mail" and source["notes"] == ([0] if record["notes"] else [])
                 assert source["body"] == "Unique extra text"
                 assert "imap:work:" not in str(batch)
-                seen.append(record["notes"][0]["note"])
+                assert "candidates" in record
+                seen.append(record["notes"][0]["note"] if record["notes"] else "")
                 return [dict(index=0, summary="Book the lecture room", project=None,
+                             relation="independent", target=None, clarification=None, combined_summary=None,
                              priority=None, deadline=None, scheduled=None)]
 
             analysis = Analysis(mock, call, {"events": "Lectures"}, model)
-            for _ in range(5):
+            for _ in cases[:-1]:
                 assert analysis.step(tasks_only=True) == "task"
             assert not analysis.step(tasks_only=True)
-            assert seen == [line.partition(" ")[2] for line, _ in cases[1:-1]]
+            assert seen == [line.partition(" ")[2] for line, _ in cases[:-1]]
             assert not call("flags") and not call("next_draft")
             assert sql(container, "SELECT count(*) FROM pilot.instructions WHERE consumed_at IS NULL") == "1"
             mock.read.assert_not_called()

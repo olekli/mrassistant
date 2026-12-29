@@ -5,6 +5,7 @@ use super::*;
 use db::{AUTO_REPLY_LINK, SENT_MAIL};
 
 mod originals;
+mod routing;
 
 // Older workers may request ordinary work. Strict data always requires an
 // explicit capability for its particular activity, including before leasing.
@@ -49,6 +50,10 @@ pub(super) struct TaskResult {
     subtasks: Vec<String>,
     #[serde(default)]
     checklist: Vec<String>,
+    relation: Option<String>,
+    target: Option<String>,
+    clarification: Option<String>,
+    combined_summary: Option<String>,
 }
 
 fn backoff(tx: &mut Transaction, kind: &str, key: &str, digest: &str) -> Result<bool> {
@@ -200,7 +205,8 @@ pub(super) fn delay(client: &mut Client, request: Delay) -> Result<Value> {
 }
 
 fn task_activity(item: &Value) -> &'static str {
-    if item["task_note"].is_string()
+    if item["candidates"].is_array()
+        || item["task_note"].is_string()
         || item["notes"]
             .as_array()
             .is_some_and(|notes| !notes.is_empty())
@@ -364,7 +370,7 @@ fn proposal(tx: &mut Transaction, id: Uuid) -> Result<Option<Proposal>> {
                         SELECT FROM pilot.readable_messages m
                         WHERE m.id=n.message_id AND m.issue_id=i.id AND i.context=ANY(m.contexts)
                             AND coalesce(m.disposition,'') NOT IN ('ignore','ignore-sender')))
-                ORDER BY n.created_at,n.id LIMIT 8
+                ORDER BY n.created_at,n.id LIMIT CASE WHEN i.route_message IS NULL THEN 8 ELSE 7 END
             ) n),'[]') AS notes,
         ARRAY(SELECT m.headers->>'summary' FROM pilot.messages m
             LEFT JOIN pilot.sources s ON s.message_id=m.id
@@ -377,7 +383,7 @@ fn proposal(tx: &mut Transaction, id: Uuid) -> Result<Option<Proposal>> {
             SELECT FROM pilot.messages m WHERE m.issue_id=i.id
             AND coalesce(m.disposition,'') NOT IN ('ignore','ignore-sender')
             AND pilot.strict_contexts(m.contexts)
-        ) AS strict, x.external, i.note_origin,
+        ) AS strict, x.external, i.note_origin, i.route_message,
         coalesce(i.summary_from_mail, EXISTS (
             SELECT FROM pilot.messages m WHERE m.issue_id=i.id AND m.headers->>'summary'=i.summary
         )) AS from_mail
@@ -400,7 +406,8 @@ fn proposal(tx: &mut Transaction, id: Uuid) -> Result<Option<Proposal>> {
     let mut notes: Value = row.get("notes");
     let messages: Vec<String> = row.get("summaries");
     let checked = digest(&(title, summary, &names, &messages))?;
-    let update = note.is_some() || !notes.as_array().unwrap().is_empty();
+    let route: Option<&str> = row.get("route_message");
+    let update = route.is_some() || note.is_some() || !notes.as_array().unwrap().is_empty();
     let assign = project.is_none()
         && !row.get::<_, bool>("project_manual")
         && !names.is_empty()
@@ -455,7 +462,13 @@ fn proposal(tx: &mut Transaction, id: Uuid) -> Result<Option<Proposal>> {
         if row.get::<_, bool>("from_mail") {
             item["summary"] = Value::Null;
         }
-        let sources = originals::messages(tx, id, context, &notes)?;
+        let sources = originals::messages(tx, id, context, &notes, route)?;
+        if route.is_some() {
+            if sources.is_empty() {
+                return Ok(None);
+            }
+            item["candidates"] = routing::candidates(tx, id, row.get("strict"))?;
+        }
         for (index, note) in notes.as_array_mut().unwrap().iter_mut().enumerate() {
             let fields = note.as_object_mut().unwrap();
             fields.remove("immediate");
@@ -491,7 +504,7 @@ pub(super) fn next_tasks(client: &mut Client, eligibility: &Eligibility) -> Resu
         .is_some_and(|a| a == ["task_update"]);
     let candidates = tx.query("SELECT id FROM pilot.issues i JOIN pilot.contexts c ON c.name=i.context
         WHERE NOT c.archived AND NOT i.completed AND (
-            (i.note_pending AND i.note_origin IS NOT NULL) OR EXISTS (
+            i.route_message IS NOT NULL OR (i.note_pending AND i.note_origin IS NOT NULL) OR EXISTS (
                 SELECT FROM pilot.instructions n WHERE n.issue_id=i.id AND n.immediate AND n.consumed_at IS NULL
             ) OR (NOT i.external_origin AND (c.requested_at IS NOT NULL OR
                 (NOT $1 AND i.project IS NULL AND NOT i.project_manual
@@ -537,6 +550,11 @@ pub(super) fn next_tasks(client: &mut Client, eligibility: &Eligibility) -> Resu
 pub(super) fn task(client: &mut Client, result: TaskResult) -> Result<Value> {
     let mut tx = client.transaction()?;
     tx.query_one("SELECT pg_advisory_xact_lock(18720002)", &[])?;
+    if result.relation.as_deref() == Some("same") {
+        // A concurrent :parent must not attach to a task just retired by
+        // this decision. Use the same lock order as reader confirmations.
+        tx.query_one("SELECT pg_advisory_xact_lock(18720004)", &[])?;
+    }
     let Some(row) = tx.query_opt(
         "SELECT id FROM pilot.issues WHERE number=$1 FOR UPDATE",
         &[&tasks::number(&result.key)?],
@@ -570,7 +588,7 @@ pub(super) fn task(client: &mut Client, result: TaskResult) -> Result<Value> {
         .collect::<Result<Vec<_>, _>>()?;
     let task_note = input["task_note"].is_string();
     let count = (note_ids.len() + usize::from(task_note)) as i32;
-    let summary = if count > 0 {
+    let summary = if count > 0 || input["candidates"].is_array() {
         Some(intake::clean_summary(
             result.summary.as_deref().context("Note result required")?,
         )?)
@@ -599,6 +617,10 @@ pub(super) fn task(client: &mut Client, result: TaskResult) -> Result<Value> {
                 .filter_map(|n| n["note"].as_str()),
         )
         .collect::<Vec<_>>();
+    let matching = result.relation.as_deref() == Some("same");
+    if input["candidates"].is_array() {
+        routing::check_priority(result.priority, &instructions)?;
+    }
     let clear_deadline = result.deadline.as_deref() == Some("clear");
     ensure!(
         !clear_deadline || input["allow_deadline_clear"] == true,
@@ -617,7 +639,7 @@ pub(super) fn task(client: &mut Client, result: TaskResult) -> Result<Value> {
                 .unwrap()
                 .iter()
                 .any(|k| k == field)
-                || input[field] == *day
+                || (!matching && input[field] == *day)
                 || instructions.iter().any(|note| note.contains(day))
                 || (field == "deadline"
                     && input["deadline_dates"]
@@ -630,6 +652,29 @@ pub(super) fn task(client: &mut Client, result: TaskResult) -> Result<Value> {
         input["allow_subtasks"] == true,
         input["allow_checklist"] == true,
     );
+    let outcome = routing::decide(&mut tx, id, &input, &result)?;
+    let (id, summary, merged) = match &outcome {
+        routing::Outcome::Combined(target, text) => (*target, Some(text.to_owned()), true),
+        _ => (id, summary, false),
+    };
+    // At Apply a dated instruction has already been resolved against the
+    // operator's local day. Carry it across a merge even if the model
+    // omitted a date it thought was unchanged. Never copy the default.
+    let deadline = if merged && result.deadline.is_none() && input["allow_deadline_clear"] != true {
+        input["deadline_dates"]
+            .as_array()
+            .and_then(|dates| match dates.as_slice() {
+                [day] => day.as_str(),
+                _ => None,
+            })
+    } else {
+        deadline.map(String::as_str)
+    };
+    let clear_deadline = clear_deadline
+        || (merged
+            && result.deadline.is_none()
+            && input["allow_deadline_clear"] == true
+            && input["deadline_dates"].is_null());
     // A task update already considered all project choices. If none fit,
     // record that decision against the revised task to avoid a second call.
     let checked = match summary.as_deref() {
@@ -638,7 +683,8 @@ pub(super) fn task(client: &mut Client, result: TaskResult) -> Result<Value> {
         }
         _ => input["checked"].as_str().unwrap().to_owned(),
     };
-    tx.execute("UPDATE pilot.issues SET project=coalesce($2,project),project_checked=$3,
+    tx.execute("UPDATE pilot.issues SET project=CASE WHEN $10 THEN project ELSE coalesce($2,project) END,
+        project_checked=CASE WHEN $10 THEN NULL ELSE $3 END,
         summary=coalesce($4,summary),note_pending=note_pending AND NOT $5,
         summary_from_mail=CASE WHEN $4::text IS NULL THEN summary_from_mail ELSE false END,
         external_origin=external_origin OR EXISTS(SELECT FROM pilot.messages m WHERE m.issue_id=$1
@@ -646,9 +692,10 @@ pub(super) fn task(client: &mut Client, result: TaskResult) -> Result<Value> {
         priority=CASE WHEN 'priority'=ANY(manual_fields) THEN priority ELSE coalesce($6,priority) END,
         deadline=CASE WHEN 'deadline'=ANY(manual_fields) THEN deadline
                       WHEN $9 THEN NULL ELSE coalesce($7::text::date,deadline) END,
-        scheduled=CASE WHEN 'scheduled'=ANY(manual_fields) THEN scheduled ELSE coalesce($8,scheduled) END
+        scheduled=CASE WHEN 'scheduled'=ANY(manual_fields) THEN scheduled ELSE coalesce($8,scheduled) END,
+        route_message=NULL
         WHERE id=$1",&[&id,&result.project,&checked,&summary,&task_note,
-            &result.priority,&deadline,&result.scheduled,&clear_deadline])?;
+            &result.priority,&deadline,&result.scheduled,&clear_deadline,&merged])?;
     tasks::add_steps(
         &mut tx,
         id,
@@ -656,6 +703,9 @@ pub(super) fn task(client: &mut Client, result: TaskResult) -> Result<Value> {
         &result.subtasks,
         &result.checklist,
     )?;
+    if let routing::Outcome::Review(review) = outcome {
+        tasks::routing::save_review(&mut tx, id, review)?;
+    }
     if count > 0 {
         let applied = tx.execute(
             "UPDATE pilot.instructions SET consumed_at=now() WHERE id=ANY($1)

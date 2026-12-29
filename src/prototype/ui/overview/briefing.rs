@@ -91,6 +91,7 @@ impl App {
             .filter_map(|task| {
                 let brief = reasons.get(&task.key);
                 if self.overview.attention_only
+                    && task.clarification.is_none()
                     && brief.is_none_or(|b| b.group == "Other open work")
                 {
                     return None;
@@ -136,6 +137,13 @@ impl App {
             ""
         };
         index.status = format!(" Briefing · {scope}{filter} · {count} {noun}");
+        let reviews = entries
+            .iter()
+            .filter(|e| e.task.clarification.is_some())
+            .count();
+        if reviews > 0 {
+            index.status.push_str(&format!(" · {reviews} to clarify"));
+        }
         let late = format!(" · {overdue} overdue");
         if overdue > 0 || index.status.width() + late.width() <= width {
             index.status.push_str(&late);
@@ -236,6 +244,7 @@ impl App {
                 clean(&path.join(" / ")).into(),
             ]),
         ];
+        self.clarification_lines(t, &mut lines, width);
         let plan = &self.state.planning;
         if let Some(brief) = plan.briefing.iter().find(|b| b.key == t.key)
             && (self.overview.attention_only || brief.reason == "Reserved today")
@@ -365,12 +374,16 @@ fn brief_row(plan: &Planning, entry: Option<&Entry<'_>>, width: usize) -> Line<'
     let title = width.saturating_sub(2 + context + pri + planned + deadline);
     let cells = |owner: &str, priority: &str, name: &str, start: &str, due: &str| {
         let mut line = Line::from(format!(
-            "  {}{}{}{}",
+            "  {}{}",
             field(owner, context),
             field(priority, pri),
-            field(name, title),
-            field(start, planned)
         ));
+        let badge = entry.map_or("", |e| e.task.clarification_badge(title));
+        if !badge.is_empty() {
+            line.push_span(badge.fg(theme::WHEN).bold());
+        }
+        line.push_span(field(name, title - badge.width()));
+        line.push_span(field(start, planned));
         let date = field(due, deadline);
         if let Some(e) = entry {
             line.push_span(date.fg(e.section.color()));

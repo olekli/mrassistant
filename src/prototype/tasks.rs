@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
+pub(super) mod routing;
 mod steps;
 pub(super) use steps::{add_steps, existing_steps, step_permissions};
 
@@ -35,7 +36,7 @@ pub(super) fn list(tx: &mut Transaction) -> Result<Vec<Todo>> {
         "WITH RECURSIVE ranked AS (
             SELECT id,parent_id,
                 row_number() OVER (ORDER BY completed,priority,deadline NULLS LAST,number) AS rank
-            FROM pilot.issues
+            FROM pilot.issues WHERE merged_into IS NULL
          ), tree(id,path) AS (
             SELECT id,ARRAY[rank] FROM ranked WHERE parent_id IS NULL
             UNION ALL
@@ -48,10 +49,19 @@ pub(super) fn list(tx: &mut Transaction) -> Result<Vec<Todo>> {
                 WHEN o.delivered_at IS NULL THEN 'queued' ELSE 'synced' END)
                 || CASE WHEN o.issue_id IS NOT NULL AND i.completed <> i.remote_completed
                     THEN ' · local status' ELSE '' END,
-             i.remote_id,i.context,i.revision,i.project,p.number,i.note,i.checklist
+             i.remote_id,i.context,i.revision,i.project,p.number,i.note,i.checklist,
+             CASE WHEN i.clarification IS NULL OR
+                 (NOT i.completed AND i.revision=(i.clarification->>'source_revision')::bigint
+                  AND target.revision=(i.clarification->>'target_revision')::bigint
+                  AND m.revision=(i.clarification->>'message_revision')::bigint)
+               THEN i.clarification
+               ELSE i.clarification || '{\"action\":\"review\",\"target\":null}'::jsonb END
          FROM tree JOIN pilot.issues i ON tree.id=i.id
          LEFT JOIN pilot.issues p ON i.parent_id=p.id
          LEFT JOIN pilot.outbox o ON i.id=o.issue_id
+         LEFT JOIN pilot.issues target ON target.number=(i.clarification->>'number')::bigint
+             AND target.context=i.context AND NOT target.completed
+         LEFT JOIN pilot.readable_messages m ON m.id=i.clarification->>'message' AND m.issue_id=i.id
          ORDER BY tree.path",
         &[],
     )?;
@@ -74,6 +84,10 @@ pub(super) fn list(tx: &mut Transaction) -> Result<Vec<Todo>> {
                 parent: row.get::<_, Option<i64>>(13).map(|n| format!("PILOT-{n}")),
                 note: row.get(14),
                 checklist: serde_json::from_value(row.get(15))?,
+                clarification: row
+                    .get::<_, Option<Value>>(16)
+                    .map(serde_json::from_value)
+                    .transpose()?,
             })
         })
         .collect()
@@ -121,7 +135,7 @@ fn parent(tx: &mut Transaction, id: Uuid, context: &str, key: &str) -> Result<Uu
             SELECT p.id,p.parent_id FROM pilot.issues p JOIN ancestors a ON p.id=a.parent_id
          )
          SELECT id,EXISTS(SELECT 1 FROM ancestors WHERE id=$3)
-         FROM pilot.issues WHERE number=$1 AND context=$2",
+         FROM pilot.issues WHERE number=$1 AND context=$2 AND merged_into IS NULL",
             &[&number(key)?, &context, &id],
         )?
         .context("Choose a parent task in the same context")?;
@@ -167,6 +181,13 @@ fn change(
         return create(tx, arg, &edit.key, None, None);
     }
     let n = number(&edit.key)?;
+    if matches!(action, "accept-suggestion" | "dismiss") {
+        ensure!(
+            !from_session && arg.is_empty(),
+            "Review this suggestion in the reader"
+        );
+        return routing::resolve(tx, edit, action == "dismiss");
+    }
     if action == "parent" {
         // Serialize cycle checks. With row locks alone two disjoint edges
         // could be changed concurrently and close a cycle together.
@@ -175,7 +196,7 @@ fn change(
     let row = tx
         .query_opt(
             "SELECT id,revision,context,project,checklist
-             FROM pilot.issues WHERE number=$1 FOR UPDATE",
+             FROM pilot.issues WHERE number=$1 AND merged_into IS NULL FOR UPDATE",
             &[&n],
         )?
         .context("Unknown task")?;

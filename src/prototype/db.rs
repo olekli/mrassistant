@@ -63,6 +63,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("029.sql"),
     include_str!("030.sql"),
     include_str!("031.sql"),
+    include_str!("032.sql"),
 ];
 
 mod review;

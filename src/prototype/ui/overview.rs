@@ -160,7 +160,7 @@ impl App {
                 .enumerate()
                 .filter_map(|(i, brief)| {
                     let t = brief.task;
-                    [
+                    let hit = [
                         Some(t.title.as_str()),
                         Some(&t.context),
                         Some(&t.key),
@@ -172,8 +172,8 @@ impl App {
                     ]
                     .into_iter()
                     .flatten()
-                    .any(&matches)
-                    .then_some(i)
+                    .any(|s| matches(s));
+                    (hit || t.clarification_matches(&term)).then_some(i)
                 })
                 .collect()
         };

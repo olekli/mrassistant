@@ -72,6 +72,7 @@ impl Todo {
             .chain(&self.scheduled)
             .chain(self.checklist.iter().map(|item| &item.text))
             .any(|value| value.to_lowercase().contains(query))
+            || self.clarification_matches(query)
     }
 }
 

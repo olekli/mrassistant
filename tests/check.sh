@@ -60,7 +60,7 @@ if [[ $mode == integration || $mode == full ]]; then
     "$client" app --help >/dev/null
     exercise_suite python3 -B tests/test_slack_state.py "$client"
     exercise_suite python3 -B tests/gateway/runtime.py "$client"
-    for suite in tests/prototype{_live,_broker,_settings,_email_me,_accounts,_drafts,_finance,_similarity,_backfill,_triage,_navigation,_slack,_orders,_planning,_sessions,_sandbox,_neomutt,}.py tests/context_sessions/{state,fleet,upgrade}.py; do
+    for suite in tests/prototype{_live,_broker,_settings,_email_me,_accounts,_drafts,_routing,_finance,_similarity,_backfill,_triage,_navigation,_slack,_orders,_planning,_sessions,_sandbox,_neomutt,}.py tests/context_sessions/{state,fleet,upgrade}.py; do
         args=()
         if grep -q -- '--deployment-base' "$suite"; then args+=(--deployment-base "$base"); fi
         if [[ "$suite" == *prototype_broker.py ]]; then args+=(--broker "$broker"); fi

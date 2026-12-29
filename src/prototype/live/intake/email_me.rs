@@ -130,7 +130,7 @@ pub(super) fn apply(
     ensure!(receipt["created"] == true, "Expected a new task");
     ensure!(
         tx.execute(
-            "UPDATE pilot.issues i SET title=$2,deadline=$3::text::date
+            "UPDATE pilot.issues i SET title=$2,deadline=$3::text::date,route_message=NULL
              FROM pilot.messages m WHERE m.id=$1 AND i.id=m.issue_id",
             &[message_id, &title.trim(), &note.deadline],
         )? == 1,

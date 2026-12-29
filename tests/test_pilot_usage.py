@@ -198,6 +198,114 @@ class UsageTests(unittest.TestCase):
             ),
         )
 
+    def test_codex_matches_new_action_even_without_an_operator_note(self):
+        task = {
+            "key": "private-key",
+            "digest": "private-hash",
+            "context": "private-name",
+            "gdpr-strict": False,
+            "title": "Room 8",
+            "summary": None,
+            "messages": [
+                {
+                    "source": "mail",
+                    "date": "2026-01-02",
+                    "subject": "Room 8",
+                    "notes": [],
+                    "body": "Same reservation 420, projector included.",
+                }
+            ],
+            "notes": [],
+            "task_note": None,
+            "choices": [],
+            "manual": [],
+            "candidates": [],
+        }
+        adapter = Mock(side_effect=lambda op, **kw: [task] if op == "next_tasks" else True)
+        worker = Analysis(None, adapter, {})
+        result = {
+            "index": 0,
+            "project": None,
+            "summary": "Check reservation 420.",
+            "scheduled": None,
+            "deadline": None,
+            "priority": None,
+            "relation": "independent",
+            "target": None,
+            "clarification": None,
+            "combined_summary": None,
+        }
+        with patch("analysis.codex", return_value=[result.copy()]) as cmd:
+            self.assertEqual(worker.step(tasks_only=True), "task")
+            prompt, inputs, schema, _ = cmd.call_args.args
+            self.assertEqual(inputs["records"][0]["candidates"], [])
+            self.assertIn("one clear continuation", prompt)
+            self.assertEqual(set(schema["required"]), result.keys())
+            task["candidates"] = [
+                {
+                    "key": "PILOT-5",
+                    "title": "Room",
+                    "summary": "Confirm reservation 420",
+                    "revision": 7,
+                    "note": "private-note",
+                }
+            ]
+            cmd.return_value = [
+                dict(
+                    result,
+                    relation="same",
+                    target="PILOT-5",
+                    combined_summary="Confirm reservation 420 with projector.",
+                )
+            ]
+            self.assertEqual(worker.step(tasks_only=True), "task")
+            self.assertNotIn("private", str(cmd.call_args.args[1]))
+            self.assertEqual(adapter.call_args.kwargs["result"]["target"], "PILOT-5")
+            self.assertEqual(adapter.call_args.kwargs["result"]["relation"], "same")
+            for source in (
+                {"source": "mail", "body": "See attached invoice.pdf."},
+                {
+                    "source": "slack",
+                    "posts": [
+                        {
+                            "time": "10:00",
+                            "author": "Alex",
+                            "own": False,
+                            "text": "See attached PDF.",
+                        }
+                    ],
+                },
+            ):
+                task["messages"] = [
+                    dict(
+                        source,
+                        notes=[],
+                        inspect_attachments=True,
+                        date="2026-01-02",
+                        subject="Room 8",
+                    )
+                ]
+                cmd.return_value = [
+                    dict(
+                        result,
+                        relation="same",
+                        target="PILOT-5",
+                        combined_summary="Combine without inspecting invoice.",
+                    )
+                ]
+                self.assertEqual(worker.step(tasks_only=True), "task")
+                saved = adapter.call_args.kwargs["result"]
+                self.assertEqual(saved["relation"], "ambiguous")
+                self.assertEqual(saved["target"], "PILOT-5")
+                self.assertTrue(saved["clarification"])
+                self.assertIsNone(saved["combined_summary"])
+            cmd.return_value = [
+                dict(result, relation="same", target="PILOT-9", combined_summary="Wrong target")
+            ]
+            with self.assertRaises(ValueError):
+                worker.step(tasks_only=True)
+            self.assertEqual(adapter.call_args.args, ("delay",))
+
     def test_no_invented_counters_or_model(self):
         self.assertEqual(extract(b"bad json\n[]\nnull"), (None, None))
         self.assertEqual(

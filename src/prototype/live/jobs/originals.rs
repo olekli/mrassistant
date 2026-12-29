@@ -7,6 +7,7 @@ pub(super) fn messages(
     id: Uuid,
     context: &str,
     notes: &Value,
+    route: Option<&str>,
 ) -> Result<Vec<Value>> {
     let note_ids = notes
         .as_array()
@@ -24,7 +25,7 @@ pub(super) fn messages(
     // fingerprint also covers IMAP text beyond the worker's excerpt limit.
     let rows = tx.query(
         &format!(
-            "SELECT jsonb_build_object(
+            "SELECT m.id IS NOT DISTINCT FROM $4::text, jsonb_build_object(
                 'source',CASE WHEN sl.message_id IS NULL THEN 'mail' ELSE 'slack' END,
                 'date',m.headers->>'date','subject',m.headers->>'subject',
                 'revision',m.revision,'fingerprint',m.fingerprint,
@@ -50,9 +51,23 @@ pub(super) fn messages(
                  AND ((sl.posts<>'[]' AND NOT sl.archive_only) OR
                      (s.routed AND NOT s.suppressed AND s.fingerprint=m.fingerprint
                        AND (s.uid IS NOT NULL OR (a.message_id IS NOT NULL AND NOT s.archive_only))))
-             ORDER BY n.id IS NULL,m.sent_at DESC,m.id LIMIT 8"
+             ORDER BY (m.id IS NOT DISTINCT FROM $4::text) DESC,n.id IS NULL,m.sent_at DESC,m.id LIMIT 8"
         ),
-        &[&id, &context, &note_ids],
+        &[&id, &context, &note_ids, &route],
     )?;
-    Ok(rows.iter().map(|row| row.get(0)).collect())
+    if route.is_some() && !rows.first().is_some_and(|row| row.get::<_, bool>(0)) {
+        // A missing or no longer permitted original cannot be replaced by
+        // another message in its thread, even when there was no note.
+        return Ok(vec![]);
+    }
+    Ok(rows
+        .iter()
+        .map(|row| {
+            let mut source: Value = row.get(1);
+            if row.get::<_, bool>(0) {
+                source["inspect_attachments"] = Value::Bool(true);
+            }
+            source
+        })
+        .collect())
 }

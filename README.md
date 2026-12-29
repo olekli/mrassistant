@@ -49,6 +49,7 @@ Planning the week? Check your [calendar appointments](docs/organizing.md#check-t
 | New mail arrives | Sender rules and known threads take precedence. For unassigned mail, the AI uses your context descriptions to choose one destination. Unmatched mail goes to `misc`. |
 | A conversation develops | Short summaries highlight requests in individual messages and what’s still open in the thread. |
 | You add instructions to **Needs reply** | For mail in your primary inbox, the AI uses the original email, your instructions and any recipient preferences to prepare an editable draft in Outbox after you apply the choice. |
+| You apply **Needs action** to unlinked mail | The AI checks [related work](docs/reader.md#review-related-work) in the same context and can read relevant attachment excerpts. Clear continuations join the existing task. Conflicting evidence and possible subtasks appear in **Task** and **Briefing** for your review. |
 | You apply instructions or save a note | The AI uses your instructions and the original correspondence to [update the task](docs/reader.md#give-instructions) right away. It can revise the description, priority and dates, select an existing project and add subtasks or checklist items when you ask. Your manual settings take precedence. |
 | A purchase or receipt arrives | The AI extracts details such as delivery status, return deadlines and amounts for the [order](docs/organizing.md#follow-an-order) and [invoice](docs/organizing.md#find-a-receipt-without-an-order) ledgers. |
 

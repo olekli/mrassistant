@@ -75,6 +75,14 @@ Press `Tab` to focus **Correspondence**. Use `j` and `k` to compare incoming mes
 - Use `:attach` on a task to find mail or an unassigned draft. On a linked message, use `:reassign-task` or `:unlink-task` to correct a link. A reply draft follows its original message.
 - Add a checklist item for a small step. Use `:subtask Print the handouts` when the step needs its own status, priority or deadline. See [projects and subtasks](organizing.md#group-related-work).
 
+### Review related work
+
+Applying `:needs-action` to an unlinked message creates a task straight away. With [background processing](models.md#task-instructions) enabled, the worker checks for related work in the same context, even without a note. A clear continuation moves its correspondence and notes to the existing task and updates that task’s description. The temporary row disappears. Your manual settings take precedence and the three-day default deadline does not transfer. Independent work stays separate. If you already know the destination, use `:assign-task` directly.
+
+If the evidence contradicts your note, the reader keeps the requested action and shows **Needs clarification**. For example, you might ask to check a bill for room hire, while the attached invoice lists equipment hire. The reader shows the discrepancy and, when possible, a suggested destination. Distinct steps within existing work appear as suggested subtasks.
+
+Search for `/clarification` in Task or Briefing, or use `:filter attention` in Briefing. Read the reason and proposed destination. Use `:accept-suggestion` and confirm to make the current task a child or to move its correspondence and notes into the indicated task. A confirmed merge keeps the destination’s description and dates. Use `:dismiss` to clear the flag and keep both tasks unchanged. When a suggestion becomes stale, you can still link the message manually.
+
 ### Give instructions
 
 With [background task updates](models.md#task-instructions) enabled, applying **Needs action** or **Needs reply** with instructions queues an update immediately. Saving a task note or editing a linked message note does the same. Keep working while the model reads the original correspondence and updates the description. Your task title and manual settings stay intact.

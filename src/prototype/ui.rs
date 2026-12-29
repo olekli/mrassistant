@@ -26,6 +26,7 @@ use uuid::Uuid;
 #[cfg(test)]
 use super::CONTEXTS;
 mod body;
+mod clarification;
 mod compose;
 mod context_config;
 mod draft;
@@ -167,6 +168,7 @@ fn todo_title(t: &Todo) -> Line<'static> {
 impl App {
     fn task_detail(&self, todo: &Todo, area: Rect) -> Vec<Line<'static>> {
         let mut lines = vec![todo_title(todo), header("Title", &todo.title)];
+        self.clarification_lines(todo, &mut lines, area.width.into());
         let date_row = lines.len();
         lines.extend([
             header("Deadline", todo.deadline.as_deref().unwrap_or("—")),

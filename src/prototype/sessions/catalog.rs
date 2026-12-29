@@ -31,7 +31,8 @@ fn project(client: &mut Client, context: &str, filter: Option<&str>) -> Result<V
             coalesce(jsonb_agg(jsonb_build_object('key','PILOT-'||i.number,'title',i.title,
                 'revision',i.revision,'completed',i.completed) ORDER BY i.completed,i.deadline,i.priority,i.number)
                 FILTER(WHERE i.id IS NOT NULL),'[]'::jsonb) END)
-        FROM pilot.projects p LEFT JOIN pilot.issues i ON i.context=p.context AND i.project=p.name AND NOT i.external_origin
+        FROM pilot.projects p LEFT JOIN pilot.issues i ON i.context=p.context AND i.project=p.name
+            AND NOT i.external_origin AND i.merged_into IS NULL
         WHERE p.context=$1 AND ($2::text IS NULL OR lower(p.name)=lower($2))
         GROUP BY p.name ORDER BY p.name LIMIT 100",&[&context,&filter])?
         .into_iter().map(|r|r.get::<_,Value>(0)).collect::<Vec<_>>();

@@ -3,7 +3,8 @@
 ## Unreleased
 
 - With background processing enabled, applying instructions in Triage or saving a task or message note queues an immediate update. The worker can use [original excerpts](docs/models.md#task-instructions) from primary mail, extra IMAP accounts and Slack. Ask explicitly to add subtasks or checklist items.
-- These updates require schema 31. [Back up and upgrade](docs/operations.md#upgrade-and-rollback) the state service and worker together. The migration leaves earlier Slack and extra IMAP notes local until you edit them.
+- New **Needs action** decisions can use relevant PDF and text excerpts to match existing work. Review disputed links and proposed subtasks under [Needs clarification](docs/reader.md#review-related-work).
+- These updates require schema 32. [Back up and upgrade](docs/operations.md#upgrade-and-rollback) the state service and worker together. Use a matching reader to review suggestions. Existing tasks are left alone. Earlier Slack and extra IMAP notes stay local until you edit them.
 - The desktop keeps your login when it cannot connect to the issuer. A reader timeout or closing a pane lets an in-progress renewal finish without replaying the action. `mrassistant auth status` shows the 30-day login deadline.
 - [Illustrated reader guide](docs/reader.md), [keyboard shortcuts](docs/shortcuts.md) and [documentation index](docs/README.md) with separate paths for desktop users and operators.
 

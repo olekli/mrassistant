@@ -11,7 +11,7 @@ The operator offers two metered routes. **The API account pays for background ca
 | `mail_classify` | New mail, eligible text, available contexts and descriptions | A context, or a proposed task title for an authenticated Email Me message |
 | `mail_summary` and `thread_summary` | Message and thread excerpts | Reader summaries |
 | `order_extract` | Relevant correspondence and ledger data | Order and invoice processing information |
-| `task_update` | One task, saved instructions, original correspondence and project choices | Revised description, requested priority or dates, project and explicitly requested steps |
+| `task_update` | One task, instructions, original correspondence and project choices. Initial action matching can include other open task descriptions and attachment excerpts. | Revised description, requested priority or dates, project, explicitly requested steps and [related work](reader.md#review-related-work) |
 | `project_assign` | Existing task, message summaries and project choices | An existing project or no assignment |
 | `reply_draft` | Original message, explicit notes and available recipient guidance | An editable, unsent reply |
 | `mail_embed` | Eligible subject and body excerpts from a selected example and matching sender | Vectors used for similarity suggestions |
@@ -20,11 +20,13 @@ The first seven activities use the [broker API](../inference-broker/api/openapi.
 
 ### Task instructions
 
-The worker checks for new instructions every two seconds when idle. Each request covers one open task. The model receives your instructions separately from up to eight original messages or Slack threads in the same context. Annotated messages come first. The worker limits each excerpt to 9,000 characters, omits attachments and replaces links in the message text. For extra IMAP accounts it uses the stored text. For long Slack threads it keeps the original question and the latest replies.
+The worker checks for new instructions every two seconds when idle. Each request starts with one open task. The model receives your instructions separately from up to eight original messages or Slack threads in the same context. The current message and annotated messages come first. The worker limits each excerpt to 9,000 characters and replaces links in the message text. For extra IMAP accounts it uses the stored text. For long Slack threads it keeps the original question and the latest replies.
+
+Applying **Needs action** to an unlinked message triggers a comparison even without instructions. It includes up to 24 eligible open tasks from the same context, prioritizing shared reference numbers and words, then recency. The worker sends task keys, titles and descriptions. Only this initial comparison can include attachment excerpts from the selected primary email. Up to two relevant PDFs or simple text files contribute up to 6,000 characters each. Scans without readable text need separate inspection. Unavailable or incomplete attachment evidence prevents an automatic merge. The model never receives the raw file.
 
 The first update omits any task description copied from a mail summary. Later updates can use the revised task description. The service rechecks the task, notes and correspondence before applying a result. An edit invalidates an older proposal. Only an explicit request in the reader can authorize the model to append subtasks or checklist items. [See example instructions](reader.md#give-instructions).
 
-Staged Triage choices wait for Apply. A note on an unlinked message waits for an open task. Manual and daily context updates can still process older primary notes. Upgrading to schema 31 leaves older Slack and extra IMAP notes local until edited. Primary reply drafting remains a separate activity.
+Staged Triage choices wait for Apply. A note on an unlinked message waits for an open task. Manual and daily context updates can still process older primary notes. The schema 31 migration leaves older Slack and extra IMAP notes local until edited. Primary reply drafting remains a separate activity.
 
 ## Choose a routing policy
 

@@ -47,8 +47,9 @@ fn create_task(
         None
     };
     tx.execute(
-        "INSERT INTO pilot.issues(id,title,summary,category,context,external_origin,deadline,summary_from_mail)
-         VALUES ($1,$2,$3,$4,$5,$6,$7::text::date,true)",
+        "INSERT INTO pilot.issues(id,title,summary,category,context,external_origin,deadline,summary_from_mail,route_message)
+         VALUES ($1,$2,$3,$4,$5,$6,$7::text::date,true,
+             CASE WHEN $4='needs-action' AND EXISTS(SELECT FROM pilot.live) THEN $8 END)",
         &[
             &id,
             &title,
@@ -57,6 +58,7 @@ fn create_task(
             &context,
             &external,
             &deadline,
+            &msg.id,
         ],
     )?;
     if let Some(task) = sample {
@@ -349,7 +351,7 @@ pub(in super::super) fn apply_review(
             let number = tasks::number(arg.context("Choose a task")?)?;
             let task = tx
                 .query_opt(
-                    "SELECT id FROM pilot.issues WHERE number=$1 AND context=ANY($2)",
+                    "SELECT id FROM pilot.issues WHERE number=$1 AND context=ANY($2) AND merged_into IS NULL",
                     &[&number, &contexts],
                 )?
                 .context("Choose a task in one of this message's contexts")?;

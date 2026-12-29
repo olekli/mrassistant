@@ -14,6 +14,10 @@ MAX_ITEMS = 64
 DIGEST = re.compile(r"[a-f0-9]{64}")
 
 
+class AttachmentError(ValueError):
+    """A fixed diagnostic safe to return through the adapter."""
+
+
 def _parts(raw):
     # Limit the MIME tree during parsing, before it is materialized in memory.
     remaining = MAX_PARTS
@@ -32,6 +36,38 @@ def _parts(raw):
         name = part.get_filename() or ""
         if name or part.get_content_disposition() == "attachment":
             yield index, part, name
+
+
+def parts(raw):
+    """Bound the MIME tree before choosing any attachment for inspection."""
+    if len(raw) > MAX_MESSAGE:
+        raise AttachmentError("Original message exceeds 32 MiB.")
+    try:
+        items = list(_parts(raw))
+    except (OverflowError, RecursionError):
+        raise AttachmentError("Too many MIME parts or too deeply nested.") from None
+    if len(items) > MAX_ITEMS:
+        raise AttachmentError(f"Message has more than {MAX_ITEMS} attachments.")
+    return items
+
+
+def decode(part):
+    # get_payload silently returns undecoded bytes for unknown encodings.
+    encoding = part.get("Content-Transfer-Encoding", "7bit").lower()
+    if encoding not in {"7bit", "8bit", "binary", "quoted-printable", "base64"}:
+        raise AttachmentError("Unsupported attachment encoding.")
+    data = part.get_payload(decode=True)
+    if not isinstance(data, bytes) or part.defects:
+        raise AttachmentError("Malformed attachment encoding.")
+    return data
+
+
+def text(part, data, mime, offset):
+    from attachment_text import extract
+
+    charset = part.get_content_charset()
+    kind = f"{mime}; charset={charset}" if charset else mime
+    return extract(data, kind, offset)
 
 
 def _filename(name, index, mime):
@@ -68,27 +104,22 @@ def attachments(mailbox, request):
     except ValueError:
         return {"problem": "Original message changed, is unsafe or exceeds 32 MiB."}
     try:
-        parts = list(_parts(raw))
-    except (OverflowError, RecursionError):
-        return {"problem": "Too many MIME parts or too deeply nested."}
-    if len(parts) > MAX_ITEMS:
-        return {"problem": f"Message has more than {MAX_ITEMS} attachments."}
+        files = parts(raw)
+    except AttachmentError as error:
+        return {"problem": str(error)}
 
     items = []
-    for index, part, name in parts:
+    for index, part, name in files:
         token = hashlib.sha256(f"{fingerprint}:{index}".encode()).hexdigest()
         if selected and selected != token:
             continue
         mime = part.get_content_type()
         if not re.fullmatch(r"[a-z0-9!#$&^.+_-]{1,64}/[a-z0-9!#$&^.+_-]{1,127}", mime):
             mime = "application/octet-stream"
-        # get_payload silently returns undecoded bytes for unknown encodings.
-        encoding = part.get("Content-Transfer-Encoding", "7bit").lower()
-        if encoding not in {"7bit", "8bit", "binary", "quoted-printable", "base64"}:
-            return {"problem": "Unsupported attachment encoding."}
-        data = part.get_payload(decode=True)
-        if not isinstance(data, bytes) or part.defects:
-            return {"problem": "Malformed attachment encoding."}
+        try:
+            data = decode(part)
+        except AttachmentError as error:
+            return {"problem": str(error)}
         item = {
             "attachment_id": token,
             "filename": _filename(name, index, mime),
@@ -101,11 +132,7 @@ def attachments(mailbox, request):
             if not item["downloadable"]:
                 return {"problem": "Attachment exceeds the 10 MiB download limit."}
             if "text_offset" in request:
-                from attachment_text import extract
-
-                charset = part.get_content_charset()
-                kind = f"{mime}; charset={charset}" if charset else mime
-                return {**item, **extract(data, kind, request["text_offset"])}
+                return {**item, **text(part, data, mime, request["text_offset"])}
             return {**item, "data": base64.b64encode(data).decode("ascii")}
         items.append(item)
     if selected:

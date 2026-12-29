@@ -609,7 +609,7 @@ fn list_tasks(client: &mut Client, context: &str, list: List) -> Result<Value> {
         'deadline',i.deadline,'scheduled',i.scheduled,'completed',i.completed,'revision',i.revision,
         'parent','PILOT-'||p.number,'project',i.project)
         FROM pilot.issues i LEFT JOIN pilot.issues p ON i.parent_id=p.id AND p.context=$1
-        WHERE i.context=$1 AND NOT i.external_origin AND ($2::boolean IS NULL OR i.completed=$2)
+        WHERE i.context=$1 AND NOT i.external_origin AND i.merged_into IS NULL AND ($2::boolean IS NULL OR i.completed=$2)
         AND strpos(lower(concat_ws(' ',i.title,i.note,'PILOT-'||i.number)),lower($3))>0
         ORDER BY i.completed,i.priority,i.deadline NULLS LAST,i.number LIMIT $4 OFFSET $5",
         &[&context, &completed, &q, &(limit + 1), &offset],
@@ -627,7 +627,7 @@ fn task(client: &mut Client, context: &str, key: &str) -> Result<Value> {
             WHERE m.issue_id=i.id AND NOT ({AUTO_REPLY_LINK}) AND $1=ANY(m.contexts) AND s.uid IS NOT NULL AND NOT s.suppressed
             AND coalesce(m.disposition,'') NOT IN ('ignore','ignore-sender') ORDER BY m.sent_at DESC LIMIT 30))
         FROM pilot.issues i LEFT JOIN pilot.issues p ON p.id=i.parent_id AND p.context=$1
-        WHERE i.context=$1 AND NOT i.external_origin AND i.number=$2"),&[&context,&tasks::number(key)?])?
+        WHERE i.context=$1 AND NOT i.external_origin AND i.merged_into IS NULL AND i.number=$2"),&[&context,&tasks::number(key)?])?
         .context("Task unavailable")?.get(0))
 }
 

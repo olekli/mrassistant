@@ -527,6 +527,13 @@ struct Item {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+struct Clarification {
+    action: String,
+    reason: String,
+    target: Option<String>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
 struct Todo {
     key: String,
     title: String,
@@ -544,6 +551,8 @@ struct Todo {
     parent: Option<String>,
     note: Option<String>,
     checklist: Vec<Item>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    clarification: Option<Clarification>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]

@@ -406,7 +406,7 @@ fn draft_task(tx: &mut Transaction, context: &str, key: &str) -> Result<Uuid> {
     let number = super::super::tasks::number(key)?;
     Ok(tx
         .query_opt(
-            "SELECT id FROM pilot.issues WHERE context=$1 AND number=$2 AND NOT external_origin",
+            "SELECT id FROM pilot.issues WHERE context=$1 AND number=$2 AND NOT external_origin AND merged_into IS NULL",
             &[&context, &number],
         )?
         .context("Task unavailable in this context")?

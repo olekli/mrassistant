@@ -96,6 +96,7 @@ pub(super) struct Input {
     picker: Option<Picker>,
     link_page: isize,
     confirmation: Option<String>,
+    clarification_task: Option<(String, i64)>,
     settings_retry: Option<(ConfigFile, String)>,
     completion: Option<(String, usize)>,
 }
@@ -224,6 +225,7 @@ impl Input {
             picker: None,
             link_page: 0,
             confirmation: None,
+            clarification_task: None,
             settings_retry: None,
             completion: None,
         }
@@ -524,8 +526,16 @@ impl App {
         {
             actions.extend(["reassign-task", "unlink-task"]);
         }
-        if (self.task_focus() || self.mode == Mode::Briefing) && self.planning_task().is_some() {
+        if (self.task_focus() || self.mode == Mode::Briefing)
+            && let Some(task) = self.planning_task()
+        {
             actions.push("calendar");
+            if self.suggested_target(task).is_some() {
+                actions.push("accept-suggestion");
+            }
+            if task.clarification.is_some() {
+                actions.push("dismiss");
+            }
         }
         if self.planning_task().is_some_and(|t| !t.completed) {
             actions.extend(["window", "block"]);
@@ -1269,6 +1279,22 @@ impl App {
                 Some(format!("Create child of {parent}? Enter / Esc"));
             return Ok(());
         }
+        if matches!(verb, "accept-suggestion" | "dismiss") {
+            ensure!(arg.is_empty(), "Use :{verb} without arguments");
+            let task = self.planning_task().context("Select a task first")?;
+            let pinned = (task.key.clone(), task.revision);
+            if !confirmed {
+                let prompt = self.clarification_prompt(task, verb)?;
+                let input = self.input.as_mut().unwrap();
+                input.clarification_task = Some(pinned);
+                input.confirmation = Some(prompt);
+                return Ok(());
+            }
+            ensure!(
+                self.input.as_ref().unwrap().clarification_task.as_ref() == Some(&pinned),
+                "Task changed · Esc to cancel and review again"
+            );
+        }
         // Triage decisions are reversible until Apply. Outside Triage
         // ignoring mail writes immediately, as do the similarity rules.
         if self.mode == Mode::Triage && ACTIONS.contains(&verb) {
@@ -1403,6 +1429,13 @@ impl App {
             "wrong-context" => format!("Moved to {}", arg.trim()),
             "add-context" => format!("Also in {}", arg.trim()),
             "unlink-task" => "Message unlinked".into(),
+            "dismiss" => "Clarification dismissed · task kept".into(),
+            "accept-suggestion" => {
+                format!(
+                    "Suggestion applied · {}",
+                    result["issue"].as_str().unwrap_or("Task")
+                )
+            }
             "link-order" | "reassign-order" => format!("Linked to order {}", arg.trim()),
             "unlink-order" => "Order link removed".into(),
             "ack-reminder" => "Return reminder acknowledged".into(),
@@ -1417,10 +1450,10 @@ impl App {
             ),
         };
         if let Some(key) = result["issue"].as_str()
-            && matches!(
+            && (matches!(
                 verb,
                 "needs-reply" | "needs-action" | "assign-task" | "new-task" | "subtask"
-            )
+            ) || (verb == "accept-suggestion" && self.mode == Mode::Task))
         {
             self.task = key.to_owned();
             if result["draft"].is_string() {

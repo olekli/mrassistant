@@ -65,6 +65,8 @@ The [similarity rule](reader.md#handle-similar-mail) has its own save step. In *
 | `:project` / `:unproject` | Choose an existing project / remove the assignment |
 | `:subtask Title` / `:parent` / `:unparent` | Add a subtask / choose a parent / detach |
 | `:item Text` / `:check` / `:remove-item` | Add, toggle or remove a checklist item |
+| `/clarification` | Find tasks marked Needs clarification in Task or Briefing |
+| `:accept-suggestion` / `:dismiss` | Review a proposed association or clear the flag. Press Enter to confirm or Esc to cancel. |
 | `za` / `zo` / `zc` | Toggle, open or close one fold |
 | `zR` / `zM` | Open or close all folds |
 

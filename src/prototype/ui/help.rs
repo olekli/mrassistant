@@ -367,7 +367,7 @@ impl App {
                 }
                 guide.rows(&[
                     (":needs-reply [note]", "Create a reply task"),
-                    (":needs-action [note]", "Create an action task"),
+                    (":needs-action [note]", "Start or match an action task"),
                     (":assign-task [task]", "Link a task"),
                     (":add-context [name]", "Add a context"),
                     (":wrong-context [name]", "Move to another context"),
@@ -539,6 +539,24 @@ impl App {
                     }
                 }
             }
+        }
+        // Show the shared review commands once, beside the active view.
+        let review_view = if self.mode == Mode::Briefing {
+            Mode::Briefing
+        } else {
+            Mode::Task
+        };
+        if live && !self.state.slack_preview && mode == review_view {
+            guide.heading("Needs clarification · Task and Briefing");
+            guide.rows(&[
+                (":accept-suggestion", "Review a merge or subtask"),
+                (":dismiss", "Clear the flag and keep the task"),
+                ("Enter / Esc", "Confirm or cancel"),
+            ]);
+            guide.note(
+                "Find flagged tasks with /clarification. The attention filter includes them.",
+            );
+            guide.note("If no match is suggested, review the evidence in Task and dismiss the flag when settled.");
         }
     }
 }

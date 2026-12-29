@@ -455,8 +455,14 @@ pub(super) fn task_rows(
             index.selected = Some(index.items.len());
         }
         let title_width = width.saturating_sub(row.width() + date_width);
-        row.spans
-            .extend(body::highlight(&column(&clean(&task.title), title_width)));
+        let badge = task.clarification_badge(title_width);
+        if !badge.is_empty() {
+            row.push_span(badge.fg(theme::WHEN).bold());
+        }
+        row.spans.extend(body::highlight(&column(
+            &clean(&task.title),
+            title_width - badge.width(),
+        )));
         let dates = match date_width {
             43 => {
                 task_date("Scheduled", task.scheduled.as_deref(), 22)

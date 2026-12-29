@@ -441,6 +441,8 @@ def rehearse(root, binary, base):
                         summary="Check documents",
                         deadline=deadline,
                     )
+                    if "candidates" in job:
+                        result.update(relation="independent", target=None, clarification=None, combined_summary=None)
                     assert call("task", result=result)
                     return note["written_on"]
 

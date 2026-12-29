@@ -228,7 +228,7 @@ pub(in super::super) fn scoped_edit(
     tx.batch_execute("LOCK TABLE pilot.calendars,pilot.appointments IN SHARE ROW EXCLUSIVE MODE")?;
     let row = tx
         .query_opt(
-            "SELECT id,revision,context,external_origin FROM pilot.issues WHERE number=$1 FOR UPDATE",
+            "SELECT id,revision,context,external_origin FROM pilot.issues WHERE number=$1 AND merged_into IS NULL FOR UPDATE",
             &[&tasks::number(&edit.key)?],
         )?
         .context("Unknown task")?;
