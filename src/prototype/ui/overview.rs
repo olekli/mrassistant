@@ -172,7 +172,7 @@ impl App {
                     ]
                     .into_iter()
                     .flatten()
-                    .any(|s| matches(s));
+                    .any(&matches);
                     (hit || t.clarification_matches(&term)).then_some(i)
                 })
                 .collect()

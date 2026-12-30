@@ -6,6 +6,7 @@ use crate::{contexts::Layout as MailLayout, mail::Store};
 use anyhow::Context;
 
 const TASK_ACTIONS: &[&str] = &[
+    "title",
     "project",
     "unproject",
     "priority",
@@ -530,6 +531,9 @@ impl App {
             && let Some(task) = self.planning_task()
         {
             actions.push("calendar");
+            if !task.sync_reviews.is_empty() {
+                actions.push("resolve");
+            }
             if self.suggested_target(task).is_some() {
                 actions.push("accept-suggestion");
             }
@@ -1085,6 +1089,12 @@ impl App {
             verb != "q" && self.completions().contains(&verb),
             "Choose an action with Tab"
         );
+        if matches!(verb, "resolve" | "done") && target == Target::Task {
+            ensure!(arg.is_empty(), "Use :{verb} without arguments");
+            if self.show_task_decision(verb == "resolve")? {
+                return Ok(());
+            }
+        }
         if verb == "exports" {
             ensure!(arg.is_empty(), "Use :exports without arguments");
             return self.show_exports(dir);

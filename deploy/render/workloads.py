@@ -439,6 +439,9 @@ def state(site, cfg):
     import connectors
 
     connectors.attach(w, control, worker)
+    import task_mirror
+
+    task_mirror.attach(w, control)
     import observer
 
     observer.attach(w, worker)

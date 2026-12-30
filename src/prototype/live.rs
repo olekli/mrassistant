@@ -214,6 +214,17 @@ pub(super) fn health(
     {
         status.problem = Some("Model activities paused. Check status for details".into());
     }
+    let mut value = value;
+    if let Some(tasks) = super::todoist::summary(tx)? {
+        status.configured = true;
+        status.automatic = tasks["enabled"] == true;
+        status.last_sync = tasks["last_pull"].as_str().map(str::to_owned);
+        status.pending = tasks["pending"].as_i64().unwrap_or_default();
+        status.oldest_pending = tasks["oldest_pending"].as_str().map(str::to_owned);
+        status.held = tasks["held"].as_i64().unwrap_or_default();
+        status.retry_after = tasks["paused_until"].as_str().map(str::to_owned);
+        value["todoist"] = tasks;
+    }
     status.live = Some(value);
     Ok(())
 }

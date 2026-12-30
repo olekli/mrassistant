@@ -289,6 +289,7 @@ def status(site, kube, mode):
     for feature, value in [
         ("primary mail", s["mail"]["primary"]),
         ("sending", s["mail"]["smtp"]),
+        ("Todoist adapter", s.get("todoist", "disabled")),
         ("background models", s["models"]["background"]),
         (
             "automatic filing",

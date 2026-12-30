@@ -186,7 +186,38 @@ impl App {
         if !self.has_sync_details() {
             return None;
         }
-        let counts = Counts::read(self.state.status.live.as_ref()?);
+        let live = self.state.status.live.as_ref()?;
+        let mirror = &live["todoist"];
+        let counts = Counts::read(live);
+        if mirror.is_object()
+            && (mirror["enabled"] == false
+                || mirror["overdue"] == true
+                || !mirror["problem"].is_null()
+                || mirror["held"].as_u64().unwrap_or_default() > 0
+                || mirror["reviews"].as_u64().unwrap_or_default() > 0)
+        {
+            let count = mirror["reviews"].as_u64().unwrap_or_default();
+            let issue = if count > 0 {
+                format!("{count} to review")
+            } else if mirror["enabled"] == false {
+                "paused".into()
+            } else {
+                "check sync".into()
+            };
+            let flags = counts.summary();
+            let both = if flags.is_empty() {
+                String::new()
+            } else {
+                format!("  IMAP · {flags}")
+            };
+            return [
+                format!("Todoist · {issue}{both}   :sync"),
+                "Todoist · :sync".into(),
+                ":sync".into(),
+            ]
+            .into_iter()
+            .find(|s| s.width() <= width);
+        }
         let total = counts.queued + counts.retrying + counts.skipped;
         if total == 0 {
             return None;
@@ -313,6 +344,83 @@ fn report(status: &Value) -> Result<Vec<Line<'static>>> {
         lines.push(clean(problem).fg(theme::ERROR).into());
     }
     fetch_report(&mut lines, live, now());
+    let mirror = &live["todoist"];
+    if mirror.is_object() {
+        lines.push(Line::default());
+        let state = if mirror["enabled"] == false {
+            "Paused"
+        } else if mirror["overdue"] == true {
+            "Poll overdue"
+        } else {
+            "All contexts"
+        };
+        lines.push(format!("Todoist · {state}").fg(theme::LABEL).bold().into());
+        lines.push(
+            format!(
+                "Last pull  {}    Last push  {}",
+                timestamp(&mirror["last_pull"]),
+                timestamp(&mirror["last_push"])
+            )
+            .into(),
+        );
+        lines.push(
+            format!(
+                "{} projects · {} sections · {} tasks · {} requests in 15 min",
+                mirror["projects"], mirror["sections"], mirror["items"], mirror["requests_15m"]
+            )
+            .into(),
+        );
+        lines.push(
+            format!(
+                "{} queued · {} held · {} to review",
+                mirror["pending"], mirror["held"], mirror["reviews"]
+            )
+            .into(),
+        );
+        for (field, title) in [
+            ("oldest_pending", "Oldest pending"),
+            ("paused_until", "Retry after"),
+        ] {
+            if mirror[field].is_string() {
+                lines.push(format!("{title}  {}", timestamp(&mirror[field])).into());
+            }
+        }
+        if let Some(reason) = mirror["problem"].as_str() {
+            lines.push(clean(reason).fg(theme::ERROR).into());
+        }
+        for issue in mirror["warnings"].as_array().into_iter().flatten() {
+            let examples = issue["examples"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|s| s.as_str())
+                .map(clean)
+                .collect::<Vec<_>>()
+                .join(", ");
+            let suffix = if examples.is_empty() {
+                String::new()
+            } else {
+                format!(" · {examples}")
+            };
+            lines.push(
+                format!(
+                    "{} · {} × {}{suffix}",
+                    clean(issue["context"].as_str().unwrap_or_default()),
+                    issue["count"],
+                    clean(issue["problem"].as_str().unwrap_or_default())
+                )
+                .fg(theme::WHEN)
+                .into(),
+            );
+        }
+        if mirror["reviews"].as_u64().unwrap_or_default() > 0 {
+            lines.push(
+                "Find /todoist in Task or Briefing and use :resolve."
+                    .fg(theme::REQUEST)
+                    .into(),
+            );
+        }
+    }
     lines.push(Line::default());
     let summary = counts.summary();
     if summary.is_empty() {

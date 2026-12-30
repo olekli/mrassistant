@@ -15,6 +15,8 @@ mra verify
 
 Keep a verified copy of the active image bundle outside containerd. Under disk pressure [Kubernetes can collect unused images](https://kubernetes.io/docs/concepts/architecture/garbage-collection/#container-image-lifecycle), including those needed after a pause. These workloads use local images only. For `ErrImageNeverPull`, free space without disturbing retained volumes, then run `mra images verify` and `mra images import` with the same release. Retry the interrupted operation and run `mra verify`. See [troubleshooting](troubleshooting.md).
 
+For [Todoist](todoist.md#pause-and-recover), pause synchronization before recovery and reconcile the restored bindings and operations against any newer receipts. The restore fence disables the mirror. Resume with a new preview only after checking for other writers.
+
 ## Pause safely
 
 1. Save editor buffers. Finish active file transfers. Inspect outstanding exports and Git decisions in `Ctrl-w S`. Stop running and detached sessions deliberately. Losing terminal input, temporary files and in-flight work is possible. Wait for sender, Git and inference operations to finish.

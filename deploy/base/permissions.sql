@@ -24,4 +24,6 @@ GRANT INSERT ON pilot.session_usage TO pilot_runtime;
 GRANT INSERT,UPDATE ON pilot.workspace_installation, pilot.workspace_intents, pilot.workspace_resources,
     pilot.workspace_writers, pilot.session_providers TO pilot_runtime;
 GRANT INSERT,UPDATE,DELETE ON pilot.session_demand TO pilot_runtime;
+GRANT UPDATE ON pilot.todoist_account TO pilot_runtime;
+GRANT INSERT,UPDATE ON pilot.todoist_links, pilot.todoist_writes, pilot.todoist_reviews TO pilot_runtime;
 COMMIT;

@@ -90,6 +90,7 @@ def prepare(target, kube, source, tag, entry):
     need(
         settings["mail"]["primary"] == "disabled"
         and settings["models"]["background"] == "off"
+        and settings["todoist"] == "disabled"
         and not settings["sessions"]["providers"]
         and settings["git"]["mode"] == "disabled"
         and not (target.base / "primary.json").exists(),
@@ -240,6 +241,11 @@ def fence_effects(db, mapped, proof):
        DELETE FROM pilot.session_providers;
        UPDATE pilot.session_git SET state='failed' WHERE state IN ('queued','claiming');
        UPDATE pilot.workspace_installation SET launch_hold=true;
+       DO $$ BEGIN
+         IF to_regclass('pilot.todoist_account') IS NOT NULL THEN
+           UPDATE pilot.todoist_account SET enabled=false,preview=NULL,preview_at=NULL;
+         END IF;
+       END $$;
        UPDATE pilot.workspace_intents SET attempt=NULL,deadline=NULL,retry_at=now();
        UPDATE pilot.workspace_writers SET attempt=NULL,deadline=NULL,checking=NULL,retry_at=now();
        UPDATE pilot.flag_queue SET retry_at='infinity',failure='recovery_review';

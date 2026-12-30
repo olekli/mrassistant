@@ -38,6 +38,8 @@ Switch contexts with `Ctrl-Space` and `Ctrl-t`, or press `Alt-b` for **Briefing*
 
 Select the room booking and press `l` to open its task. Press `Esc` to return to the same spot in Briefing.
 
+Use [Todoist](docs/todoist.md) on your phone to reschedule work or mark it done. Each context gets a private project. When you change the same deadline in both apps before they sync, the reader lets you choose which date to keep.
+
 Planning the week? Check your [calendar appointments](docs/organizing.md#check-the-week). Looking for a conversation? Use `/` to search the current view or `//` to [search across contexts](docs/reader.md#find-it-again).
 
 ## What the AI does in the background

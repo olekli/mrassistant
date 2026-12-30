@@ -48,3 +48,4 @@ storage:
   mailGiB: 4
   filesGiB: 2
 strictContexts: []
+todoist: disabled

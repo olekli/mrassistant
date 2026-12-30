@@ -244,6 +244,13 @@
       ],
       "additionalProperties": false
     },
+    "todoist": {
+      "type": "string",
+      "enum": [
+        "disabled",
+        "configured"
+      ]
+    },
     "strictContexts": {
       "type": "array",
       "items": {
@@ -344,6 +351,7 @@
     "desktop",
     "mail",
     "models",
+    "todoist",
     "strictContexts",
     "sessions",
     "git",

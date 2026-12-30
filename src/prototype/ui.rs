@@ -49,6 +49,7 @@ mod reserve;
 mod slack;
 mod spotlight;
 mod sync;
+mod task_review;
 mod theme;
 mod triage;
 mod vim;
@@ -456,6 +457,7 @@ struct App {
 }
 
 enum Preview {
+    Tasks(task_review::Panel),
     Exports(exports::Panel),
     Help {
         previous_scroll: u16,
@@ -471,6 +473,7 @@ impl Preview {
     fn lines(&self, app: &App, width: u16) -> Vec<Line<'static>> {
         match self {
             Self::Exports(panel) => panel.lines(),
+            Self::Tasks(panel) => panel.lines(app),
             Self::Help { .. } => app.help_lines(width),
             Self::Text(lines) | Self::Sync { lines, .. } => lines.clone(),
         }
@@ -1297,6 +1300,17 @@ impl App {
     }
 
     fn key(&mut self, dir: &Path, mut key: KeyEvent) -> Result<bool> {
+        if matches!(self.preview, Some(Preview::Tasks(_))) {
+            if self.workspace && matches!(key.code, Key::F(5) | Key::F(7)) {
+                self.preview = None;
+            } else {
+                if key.code == Key::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL) {
+                    key = Key::Esc.into();
+                }
+                self.decision_key(dir, key)?;
+                return Ok(false);
+            }
+        }
         if matches!(self.preview, Some(Preview::Exports(_))) {
             if self.workspace && matches!(key.code, Key::F(5) | Key::F(7)) {
                 self.leave_exports();
@@ -1544,8 +1558,10 @@ impl App {
                 self.submit(dir)?;
             }
             Key::Char('x') if self.mode == Mode::Briefing => {
-                ensure!(self.overview_task().is_some(), "No task selected");
-                self.begin("done")?;
+                let task = self
+                    .overview_task()
+                    .ok_or_else(|| anyhow::anyhow!("No task selected"))?;
+                self.begin(if task.completed { "resolve" } else { "done" })?;
                 self.submit(dir)?;
             }
             Key::Left | Key::Right | Key::Char('+' | '-' | 'T') if self.mode == Mode::Calendar => {

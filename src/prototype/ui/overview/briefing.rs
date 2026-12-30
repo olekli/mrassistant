@@ -81,7 +81,7 @@ impl App {
             .state
             .todos
             .iter()
-            .filter(|t| !t.completed)
+            .filter(|t| !t.completed || !t.sync_reviews.is_empty())
             .filter(|t| {
                 self.overview
                     .briefing_context
@@ -92,6 +92,7 @@ impl App {
                 let brief = reasons.get(&task.key);
                 if self.overview.attention_only
                     && task.clarification.is_none()
+                    && task.sync_reviews.is_empty()
                     && brief.is_none_or(|b| b.group == "Other open work")
                 {
                     return None;
@@ -139,7 +140,7 @@ impl App {
         index.status = format!(" Briefing · {scope}{filter} · {count} {noun}");
         let reviews = entries
             .iter()
-            .filter(|e| e.task.clarification.is_some())
+            .filter(|e| e.task.clarification.is_some() || !e.task.sync_reviews.is_empty())
             .count();
         if reviews > 0 {
             index.status.push_str(&format!(" · {reviews} to clarify"));
@@ -244,6 +245,9 @@ impl App {
                 clean(&path.join(" / ")).into(),
             ]),
         ];
+        if t.completed {
+            lines.push("✓ Completed · review pending".fg(theme::WHEN).into());
+        }
         self.clarification_lines(t, &mut lines, width);
         let plan = &self.state.planning;
         if let Some(brief) = plan.briefing.iter().find(|b| b.key == t.key)

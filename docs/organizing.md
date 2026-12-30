@@ -51,6 +51,8 @@ Select a task and type `:project` to choose an existing project in the same cont
 
 Press `za` to fold or unfold a project or parent task. Press `zR` to expand everything. A subtask is a task in its own right and appears independently in Briefing. A checklist item stays on its task.
 
+Press `x` to complete or reopen a task. With open subtasks, press `Enter` to show them, `X` to complete the whole branch or `Esc` to cancel. Reopening a child also reopens its ancestors. You can rename a task with `:title`. If [Todoist](todoist.md) is enabled, `:resolve` opens pending synchronization decisions.
+
 ## Choose what to work on
 
 Open **Briefing** with `Alt-b`. The default `:filter all` includes all open tasks. The sections are **Overdue**, **Due today**, **Due tomorrow**, **Later** and **No deadline**. Empty sections say *No tasks*. When two tasks have the same deadline, P1 comes before P2, P3 and P4.

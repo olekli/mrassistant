@@ -1,4 +1,4 @@
-//! Local task editing. Only explicit mail review can enqueue a Todoist create.
+//! Local edits are durable even while the Todoist adapter is offline.
 use super::{Edit, Item, Project, Todo, db};
 use anyhow::{Context, Result, bail, ensure};
 use postgres::{Client, Transaction};
@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
+pub(super) mod hierarchy;
 pub(super) mod routing;
 mod steps;
 pub(super) use steps::{add_steps, existing_steps, step_permissions};
@@ -45,18 +46,29 @@ pub(super) fn list(tx: &mut Transaction) -> Result<Vec<Todo>> {
          SELECT i.number,i.title,i.summary,i.priority,i.deadline::text,i.scheduled,i.completed,
              ARRAY(SELECT note FROM pilot.instructions WHERE issue_id=i.id
                    AND consumed_at IS NULL ORDER BY created_at,id),
-             coalesce(i.remote_problem, o.held, CASE WHEN o.issue_id IS NULL THEN 'local only'
+             CASE WHEN a.activated IS NOT NULL THEN coalesce(l.problem, CASE
+                   WHEN NOT a.enabled THEN 'sync paused'
+                   WHEN i.route_message IS NOT NULL OR (i.clarification IS NOT NULL AND l.remote_id IS NULL) THEN 'awaiting review'
+                   WHEN i.completed AND l.remote_id IS NULL AND l.pending_since IS NULL THEN 'local only'
+                   WHEN l.pending_since IS NOT NULL OR l.checked_version IS DISTINCT FROM i.revision THEN 'queued'
+                   ELSE 'synced' END)
+             ELSE coalesce(i.remote_problem, o.held, CASE WHEN o.issue_id IS NULL THEN 'local only'
                 WHEN o.delivered_at IS NULL THEN 'queued' ELSE 'synced' END)
                 || CASE WHEN o.issue_id IS NOT NULL AND i.completed <> i.remote_completed
-                    THEN ' · local status' ELSE '' END,
-             i.remote_id,i.context,i.revision,i.project,p.number,i.note,i.checklist,
+                    THEN ' · local status' ELSE '' END END,
+             coalesce(l.remote_id,i.remote_id),i.context,i.revision,i.project,p.number,i.note,i.checklist,
              CASE WHEN i.clarification IS NULL OR
                  (NOT i.completed AND i.revision=(i.clarification->>'source_revision')::bigint
                   AND target.revision=(i.clarification->>'target_revision')::bigint
                   AND m.revision=(i.clarification->>'message_revision')::bigint)
                THEN i.clarification
                ELSE i.clarification || '{\"action\":\"review\",\"target\":null}'::jsonb END
-         FROM tree JOIN pilot.issues i ON tree.id=i.id
+             ,coalesce((SELECT jsonb_agg(jsonb_build_object('id',r.id,'kind',r.kind,'field',r.field,
+                 'base',r.evidence->'base','local',r.evidence->'local','remote',r.evidence->'remote',
+                 'affected',coalesce(r.evidence->'affected','[]'::jsonb)) ORDER BY r.created_at,r.field)
+                 FROM pilot.todoist_reviews r WHERE r.issue_id=i.id AND r.resolved_at IS NULL AND r.choice IS NULL),'[]')
+         FROM tree JOIN pilot.issues i ON tree.id=i.id CROSS JOIN pilot.todoist_account a
+         LEFT JOIN pilot.todoist_links l ON l.kind='item' AND l.local_id=i.id::text
          LEFT JOIN pilot.issues p ON i.parent_id=p.id
          LEFT JOIN pilot.outbox o ON i.id=o.issue_id
          LEFT JOIN pilot.issues target ON target.number=(i.clarification->>'number')::bigint
@@ -84,6 +96,7 @@ pub(super) fn list(tx: &mut Transaction) -> Result<Vec<Todo>> {
                 parent: row.get::<_, Option<i64>>(13).map(|n| format!("PILOT-{n}")),
                 note: row.get(14),
                 checklist: serde_json::from_value(row.get(15))?,
+                sync_reviews: serde_json::from_value(row.get(17))?,
                 clarification: row
                     .get::<_, Option<Value>>(16)
                     .map(serde_json::from_value)
@@ -112,6 +125,9 @@ fn create(
         !title.is_empty() && title.chars().count() <= 350,
         "Use a task title of 1–350 characters"
     );
+    if let Some(parent_id) = parent {
+        hierarchy::check_parent(tx, parent_id, true)?;
+    }
     // A mixed parent can have linked external messages even if the task
     // originated from primary mail. Child titles may include those sources.
     let row = tx.query_one(
@@ -188,14 +204,9 @@ fn change(
         );
         return routing::resolve(tx, edit, action == "dismiss");
     }
-    if action == "parent" {
-        // Serialize cycle checks. With row locks alone two disjoint edges
-        // could be changed concurrently and close a cycle together.
-        tx.query_one("SELECT pg_advisory_xact_lock(18720004)", &[])?;
-    }
     let row = tx
         .query_opt(
-            "SELECT id,revision,context,project,checklist
+            "SELECT id,revision,context,project,checklist,completed
              FROM pilot.issues WHERE number=$1 AND merged_into IS NULL FOR UPDATE",
             &[&n],
         )?
@@ -210,18 +221,33 @@ fn change(
         ensure!(arg.is_empty(), "{action} takes no argument");
     }
     match action {
-        "done" | "reopen" => {
-            tx.execute(
-                "UPDATE pilot.issues SET completed=$2 WHERE id=$1",
-                &[&id, &(action == "done")],
-            )?;
+        "done" => hierarchy::complete(tx, id, None)?,
+        "done-tree" => {
+            ensure!(!from_session, "Review the subtasks in the reader");
+            hierarchy::complete(tx, id, Some(arg))?;
+        }
+        "reopen" => hierarchy::reopen(tx, id)?,
+        "resolve-sync" => {
+            ensure!(!from_session, "Review synchronization in the reader");
+            super::todoist::resolve(tx, id, arg)?;
+        }
+        "title" => {
+            ensure!(
+                !arg.is_empty() && arg.chars().count() <= 350,
+                "Use a task title of 1–350 characters"
+            );
+            tx.execute("UPDATE pilot.issues SET title=$2,manual_fields=array_append(array_remove(manual_fields,'title'),'title') WHERE id=$1",&[&id,&arg])?;
         }
         "priority" => {
             let priority = priority(arg)?;
             tx.execute("UPDATE pilot.issues SET priority=$2,manual_fields=array_append(array_remove(manual_fields,'priority'),'priority') WHERE id=$1", &[&id,&priority])?;
         }
         "deadline" | "schedule" | "scheduled" => {
-            let value = date(arg)?;
+            let value = if action == "deadline" {
+                date(arg)?.map(str::to_owned)
+            } else {
+                schedule(tx, arg)?
+            };
             let sql = if action == "deadline" {
                 "UPDATE pilot.issues SET deadline=$2::text::date,manual_fields=array_append(array_remove(manual_fields,'deadline'),'deadline') WHERE id=$1"
             } else {
@@ -256,7 +282,9 @@ fn change(
         }
         "parent" | "unparent" => {
             let link = if action == "parent" {
-                Some(parent(tx, id, &context, arg)?)
+                let target = parent(tx, id, &context, arg)?;
+                hierarchy::check_parent(tx, target, !row.get::<_, bool>(5))?;
+                Some(target)
             } else {
                 None
             };
@@ -301,6 +329,12 @@ pub(super) fn scoped_edit(
     let mut tx = client.transaction()?;
     if let Some(guard) = guard {
         guard.check(&mut tx)?;
+    }
+    if matches!(
+        action,
+        "done" | "done-tree" | "reopen" | "parent" | "unparent" | "subtask" | "resolve-sync"
+    ) {
+        hierarchy::lock(&mut tx)?;
     }
     if let Some(context) = scope {
         if action == "new-task" {
@@ -369,6 +403,30 @@ fn priority(text: &str) -> Result<i16> {
         "P4" | "4" => Ok(4),
         _ => bail!("Use priority P1, P2, P3 or P4"),
     }
+}
+
+fn schedule(tx: &mut Transaction, text: &str) -> Result<Option<String>> {
+    if !text.contains('T') {
+        return Ok(date(text)?.map(str::to_owned));
+    }
+    let (when, zone) = text.split_once(' ').unwrap_or((text, ""));
+    let instant = chrono::NaiveDateTime::parse_from_str(when, "%Y-%m-%dT%H:%M")
+        .or_else(|_| chrono::NaiveDateTime::parse_from_str(when, "%Y-%m-%dT%H:%M:%S"))
+        .context("Use YYYY-MM-DDTHH:MM and an optional time zone")?;
+    let stamp = instant.format("%Y-%m-%dT%H:%M:%S").to_string();
+    ensure!(
+        when == stamp || when == &stamp[..16],
+        "Use YYYY-MM-DDTHH:MM"
+    );
+    date(&stamp[..10])?;
+    if zone.is_empty() {
+        return Ok(Some(stamp));
+    }
+    ensure!(zone.len()<=64 && zone.bytes().all(|b|b.is_ascii_alphanumeric() || b"/_+-".contains(&b)) &&
+        tx.query_opt("SELECT FROM pg_timezone_names WHERE name=$1 AND
+            ((($2::text::timestamp AT TIME ZONE $1::text) AT TIME ZONE $1::text)=$2::text::timestamp)",
+              &[&zone,&stamp])?.is_some(),"Use an existing local time and an IANA zone such as Europe/Berlin");
+    Ok(Some(format!("{stamp} {zone}")))
 }
 
 pub(super) fn date(text: &str) -> Result<Option<&str>> {

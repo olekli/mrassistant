@@ -550,11 +550,8 @@ pub(super) fn next_tasks(client: &mut Client, eligibility: &Eligibility) -> Resu
 pub(super) fn task(client: &mut Client, result: TaskResult) -> Result<Value> {
     let mut tx = client.transaction()?;
     tx.query_one("SELECT pg_advisory_xact_lock(18720002)", &[])?;
-    if result.relation.as_deref() == Some("same") {
-        // A concurrent :parent must not attach to a task just retired by
-        // this decision. Use the same lock order as reader confirmations.
-        tx.query_one("SELECT pg_advisory_xact_lock(18720004)", &[])?;
-    }
+    // Serialize model-created children, merges and task completions.
+    tasks::hierarchy::lock(&mut tx)?;
     let Some(row) = tx.query_opt(
         "SELECT id FROM pilot.issues WHERE number=$1 FOR UPDATE",
         &[&tasks::number(&result.key)?],
@@ -652,6 +649,13 @@ pub(super) fn task(client: &mut Client, result: TaskResult) -> Result<Value> {
         input["allow_subtasks"] == true,
         input["allow_checklist"] == true,
     );
+    let explicit_priority = result.priority.is_some()
+        && routing::check_priority(result.priority, &instructions).is_ok();
+    let explicit_schedule = result.scheduled.as_deref().is_some_and(|date| {
+        let cue=regex::Regex::new(r"(?i)\b(?:schedule(?:d)?|plan(?:ned)?|einplanen|geplant|termin)\s*(?:for|on|am|für|auf)?\s*[:=]?\s*(\d{4}-\d{2}-\d{2})\b").unwrap();
+        let mut days=instructions.iter().flat_map(|note|cue.captures_iter(note));
+        days.next().is_some_and(|m| &m[1]==date) && days.all(|m|&m[1]==date)
+    });
     let outcome = routing::decide(&mut tx, id, &input, &result)?;
     let (id, summary, merged) = match &outcome {
         routing::Outcome::Combined(target, text) => (*target, Some(text.to_owned()), true),
@@ -675,6 +679,24 @@ pub(super) fn task(client: &mut Client, result: TaskResult) -> Result<Value> {
             && result.deadline.is_none()
             && input["allow_deadline_clear"] == true
             && input["deadline_dates"].is_null());
+    // A deterministic user directive is a manual edit even when a model
+    // relays it or repeats the deadline already applied during triage.
+    let explicit_deadline = clear_deadline
+        || input["deadline_dates"].as_array().is_some_and(|dates| {
+            let chosen =
+                deadline.or_else(|| (!merged).then(|| input["deadline"].as_str()).flatten());
+            chosen.is_some_and(|day| !dates.is_empty() && dates.iter().all(|d| d == day))
+        });
+    let mut directed = Vec::new();
+    if explicit_priority {
+        directed.push("priority");
+    }
+    if explicit_schedule {
+        directed.push("scheduled");
+    }
+    if explicit_deadline {
+        directed.push("deadline");
+    }
     // A task update already considered all project choices. If none fit,
     // record that decision against the revised task to avoid a second call.
     let checked = match summary.as_deref() {
@@ -689,13 +711,20 @@ pub(super) fn task(client: &mut Client, result: TaskResult) -> Result<Value> {
         summary_from_mail=CASE WHEN $4::text IS NULL THEN summary_from_mail ELSE false END,
         external_origin=external_origin OR EXISTS(SELECT FROM pilot.messages m WHERE m.issue_id=$1
             AND (m.id LIKE 'imap:%' OR m.id LIKE 'slack:%')),
-        priority=CASE WHEN 'priority'=ANY(manual_fields) THEN priority ELSE coalesce($6,priority) END,
-        deadline=CASE WHEN 'deadline'=ANY(manual_fields) THEN deadline
+        priority=CASE WHEN 'priority'=ANY(manual_fields)
+                      OR ('priority'=ANY(instruction_fields) AND NOT 'priority'=ANY($11::text[]))
+                      THEN priority ELSE coalesce($6,priority) END,
+        deadline=CASE WHEN 'deadline'=ANY(manual_fields)
+                      OR ('deadline'=ANY(instruction_fields) AND NOT 'deadline'=ANY($11::text[]))
+                      THEN deadline
                       WHEN $9 THEN NULL ELSE coalesce($7::text::date,deadline) END,
-        scheduled=CASE WHEN 'scheduled'=ANY(manual_fields) THEN scheduled ELSE coalesce($8,scheduled) END,
+        scheduled=CASE WHEN 'scheduled'=ANY(manual_fields)
+                       OR ('scheduled'=ANY(instruction_fields) AND NOT 'scheduled'=ANY($11::text[]))
+                       THEN scheduled ELSE coalesce($8,scheduled) END,
+        instruction_fields=instruction_fields || ARRAY(SELECT f FROM unnest($11::text[]) f WHERE NOT f=ANY(instruction_fields)),
         route_message=NULL
         WHERE id=$1",&[&id,&result.project,&checked,&summary,&task_note,
-            &result.priority,&deadline,&result.scheduled,&clear_deadline,&merged])?;
+            &result.priority,&deadline,&result.scheduled,&clear_deadline,&merged,&directed])?;
     tasks::add_steps(
         &mut tx,
         id,

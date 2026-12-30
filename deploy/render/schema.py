@@ -72,6 +72,7 @@ schema = shape(
     models=shape(
         background=choices("off", "broker"), embeddings=choices("disabled", "enabled")
     ),
+    todoist=choices("disabled", "configured"),
     strictContexts=vector(text(r"[a-z][a-z0-9_-]{0,31}"), 32),
     sessions=shape(
         providers=vector(choices("codex", "vibe"), 2),

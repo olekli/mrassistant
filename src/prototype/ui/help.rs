@@ -434,6 +434,7 @@ impl App {
                 }
                 guide.rows(&[
                     (":new-task title", "Create a task"),
+                    (":title text", "Rename selected task"),
                     (":note [text]", "Set task note"),
                     (":project [name]", "Choose project"),
                     (":unproject", "Remove from project"),
@@ -447,7 +448,7 @@ impl App {
                     (":check", "Toggle checklist item"),
                     (":remove-item", "Remove checklist item"),
                 ]);
-                guide.note("Use clear instead of a date to remove it.");
+                guide.note("Use clear to remove a date. A schedule can include time and zone, e.g. 2027-01-15T10:30 Europe/Berlin.");
                 if live {
                     guide.heading("Task drafts");
                     guide.rows(&[
@@ -547,6 +548,14 @@ impl App {
             Mode::Task
         };
         if live && !self.state.slack_preview && mode == review_view {
+            guide.heading("Task and Briefing · Completion and sync");
+            guide.rows(&[
+                ("x", "Complete a task or review open subtasks"),
+                ("Enter / X / Esc", "Show subtasks, complete all or cancel"),
+                (":resolve", "Review a Todoist conflict or new work"),
+                ("h/l · j/k", "Switch fields and select a resolution"),
+                (":sync", "Check Todoist and mail synchronization"),
+            ]);
             guide.heading("Needs clarification · Task and Briefing");
             guide.rows(&[
                 (":accept-suggestion", "Review a merge or subtask"),

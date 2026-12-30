@@ -4,7 +4,9 @@ use anyhow::Context;
 
 impl Todo {
     pub(super) fn clarification_badge(&self, width: usize) -> &'static str {
-        if self.clarification.is_none() || width == 0 {
+        if width >= 40 && self.sync_reviews.iter().any(|r| r.kind == "conflict") {
+            "! Sync conflict · "
+        } else if (self.clarification.is_none() && self.sync_reviews.is_empty()) || width == 0 {
             ""
         } else if width >= 38 {
             "! Needs clarification · "
@@ -16,7 +18,11 @@ impl Todo {
     }
 
     pub(super) fn clarification_matches(&self, query: &str) -> bool {
-        self.clarification.as_ref().is_some_and(|c| {
+        self.sync_reviews.iter().any(|r| {
+            r.heading().to_lowercase().contains(query)
+                || "todoist sync".contains(query)
+                || r.field.contains(query)
+        }) || self.clarification.as_ref().is_some_and(|c| {
             "needs clarification".contains(query)
                 || c.reason.to_lowercase().contains(query)
                 || c.target
@@ -44,6 +50,16 @@ impl App {
         lines: &mut Vec<Line<'static>>,
         width: usize,
     ) {
+        if let Some(review) = task.sync_reviews.first() {
+            let mut heading = Line::from(
+                format!("! {} · {}", review.heading(), task.sync_reviews.len())
+                    .fg(theme::WHEN)
+                    .bold(),
+            );
+            heading.push_span("   :resolve".fg(theme::REQUEST));
+            lines.push(heading);
+            review.explain(lines);
+        }
         let Some(review) = &task.clarification else {
             return;
         };

@@ -507,6 +507,7 @@ impl App {
         if let Some(preview) = &self.preview {
             let hints = match preview {
                 Preview::Exports(panel) => panel.hints(),
+                Preview::Tasks(panel) => panel.hints(),
                 Preview::Help { .. } if footer.width >= 58 => {
                     "j/k scroll   PgUp/Dn page   / find   n/N match   Esc back"
                 }

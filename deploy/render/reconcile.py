@@ -352,6 +352,7 @@ def plan(site, kube):
             fetchmail=s["mail"]["fetchmail"],
             emailMe=s["mail"]["emailMe"],
             smtp=s["mail"]["smtp"],
+            todoist=s["todoist"],
             seen=s["mail"]["writeSeen"],
             inference=s["models"]["background"],
             embeddings=s["models"]["embeddings"],

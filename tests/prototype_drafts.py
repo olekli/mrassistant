@@ -462,6 +462,11 @@ def rehearse(root, binary, base):
                 assert proposal["deadline_dates"] == ["2027-01-31"]
                 process_note("2027-01-31")
                 assert todo(key)["deadline"] == "2027-01-31"
+                # An explicit date is protected from inference, but a later
+                # explicit instruction can replace or remove it.
+                review(mid, "message-note Finish by 2027-02-02")
+                process_note("2027-02-02")
+                assert todo(key)["deadline"] == "2027-02-02"
                 review(mid, "message-note Remove the time limit")
                 process_note("clear")
                 assert todo(key)["deadline"] is None

@@ -38,6 +38,7 @@ def private(n):
 def check_site(s):
     if isinstance(s, dict):
         s.setdefault("strictContexts", [])
+        s.setdefault("todoist", "disabled")
     schema = json.loads((DEPLOY / "schema/site-v1.json").read_bytes())
     for issue in jsonschema.Draft202012Validator(schema).iter_errors(s):
         raise Error(

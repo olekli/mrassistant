@@ -9,7 +9,7 @@ from pathlib import Path
 import secrets
 import sys
 import tempfile
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from uuid import uuid4
 
 from cryptography.hazmat.primitives import serialization
@@ -143,6 +143,77 @@ def run(root):
             "owner-codex" in k or "mrassistant-sessions" in k for k in original
         )
         assert original == render(opened(s.base))
+        import task_mirror
+
+        assert not any("todoist" in name for name in original)
+        with (
+            patch("task_mirror.hidden", return_value="test-credential"),
+            patch("task_mirror.resolve", return_value=["1.1.1.1"]),
+        ):
+            task_mirror.command(
+                s, None, cli.arguments(["todoist", "configure", "--account-id", "test"])
+            )
+        staged = render(opened(s.base))
+        spec = staged["Deployment/mrassistant-state/mrassistant-pilot"]["spec"][
+            "template"
+        ]["spec"]
+        assert "test-credential" not in str(spec)
+        assert "NetworkPolicy/mrassistant-state/todoist-sync" in staged
+        for c in spec["initContainers"] + spec["containers"]:
+            names = {v["name"] for v in c["volumeMounts"]}
+            assert ("todoist" in names) == (c["name"] == "todoist")
+            assert ("todoist-socket" in names) == (c["name"] in ("state", "todoist"))
+        assert sum(c["name"] == "todoist" for c in spec["containers"]) == 1
+        assert (s.base / "integrations/todoist.json").stat().st_mode & 0o077 == 0
+        assert "test-credential" not in (s.base / "site.yaml").read_text()
+        assert "test-credential" not in str(s.state)
+        assert any(
+            x.get("name") == "MRASSISTANT_TODOIST_SOCKET"
+            and x.get("value") == "/todoist/adapter.sock"
+            for c in spec["containers"]
+            if c["name"] == "state"
+            for x in c["env"]
+        )
+        test_operator = Mock()
+        test_operator.cmd.return_value.returncode = 0
+        test_operator.cmd.return_value.stdout = b'{"ok":true}'
+        for args, tail in [
+            (["preview", "--descriptions"], ["preview", "--descriptions"]),
+            (["enable", "--accept", "a" * 64], ["enable", "a" * 64]),
+            (["status"], ["status"]),
+            (["pause"], ["pause"]),
+            (["rebaseline"], ["rebaseline"]),
+        ]:
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                task_mirror.command(s, test_operator, cli.arguments(["todoist", *args]))
+            assert json.loads(out.getvalue()) == {"ok": True}
+            assert test_operator.cmd.call_args.args == (
+                "exec",
+                "-n",
+                "mrassistant-state",
+                "deployment/mrassistant-pilot",
+                "-c",
+                "state",
+                "--",
+                "mrassistant",
+                "prototype",
+                "--dir",
+                "/runtime/home",
+                "todoist",
+                *tail,
+            )
+        test_operator.reset_mock()
+        for args in (
+            ["configure", "--account-id", "other"],
+            ["enable", "--accept", "stale"],
+        ):
+            try:
+                task_mirror.command(s, test_operator, cli.arguments(["todoist", *args]))
+            except Error:
+                pass
+            else:
+                raise AssertionError("Unexpected mirror activation or account switch")
+        test_operator.cmd.assert_not_called()
         ca = s.ca.read_bytes()
         rotation.run(s, None, cli.arguments(["rotate", "links"]))
         assert s.ca.read_bytes() == ca

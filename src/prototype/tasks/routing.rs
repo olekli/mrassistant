@@ -12,7 +12,10 @@ pub(in super::super) fn mergeable(tx: &mut Transaction, id: Uuid) -> Result<bool
              ON origin.id=coalesce(i.route_message,i.clarification->>'message') AND origin.issue_id=i.id
          WHERE i.id=$1 AND NOT i.completed AND i.category='needs-action'
            AND i.parent_id IS NULL AND i.note IS NULL AND NOT i.note_pending
-           AND NOT i.project_manual AND cardinality(i.manual_fields)=0 AND i.remote_id IS NULL
+           AND NOT i.project_manual AND (cardinality(i.manual_fields)=0 OR
+               (i.clarification->>'action'='link' AND i.revision=(i.clarification->>'source_revision')::bigint))
+           AND i.remote_id IS NULL
+           AND NOT EXISTS(SELECT FROM pilot.todoist_links WHERE kind='item' AND local_id=i.id::text)
            AND i.checklist='[]' AND NOT EXISTS(SELECT FROM pilot.issues WHERE parent_id=i.id)
            AND NOT EXISTS(SELECT FROM pilot.task_windows WHERE issue_id=i.id)
            AND NOT EXISTS(SELECT FROM pilot.appointments WHERE issue_id=i.id)

@@ -319,9 +319,11 @@ def terminal(root, cli):
         keys("Escape")
         wait_for(screen, "Mail · pilot")
         keys("t", "Enter")
-        wait_for(screen, "Correspondence")
+        # Both views show the status and correspondence. Wait for the
+        # actual mode transition before sending another terminal escape.
+        assert "Correspondence" in wait_for(screen, "Esc back")
         keys("Escape")
-        wait_for(screen, "Open  P4")
+        assert "Open  P4" in wait_for(screen, "Tab mail")
         keys("Tab")
         assert "Mira Klein" in wait_for(screen, "Tab tasks")
         keys("Escape")

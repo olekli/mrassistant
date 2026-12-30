@@ -65,6 +65,9 @@ pub(super) struct Settings {
     /// Non-secret binding from broker.py. Without this option all work stays local.
     #[arg(long)]
     todoist: Option<PathBuf>,
+    /// Private live transport. Initial export requires a separate operator preview and approval.
+    #[arg(long, requires = "live_policy", env = "MRASSISTANT_TODOIST_SOCKET")]
+    todoist_socket: Option<PathBuf>,
     /// Synchronize only on an explicit 'prototype sync' (useful for rehearsals).
     #[arg(long, requires = "todoist")]
     manual_sync: bool,
@@ -691,6 +694,9 @@ pub(super) fn serve(dir: &Path, settings: Settings) -> Result<()> {
     let stopping = Arc::new(AtomicBool::new(false));
     if let Some(live) = &state.live {
         live.start(state.pool.clone(), state.policies.clone())?;
+        if let Some(socket) = settings.todoist_socket {
+            super::todoist::start(dir, socket, state.pool.clone());
+        }
         if let Some(root) = settings.session_control_dir {
             state
                 .sessions

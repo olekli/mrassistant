@@ -82,6 +82,9 @@ def arguments(argv):
     models.options(command)
     observer.options(command)
     connectors.options(command)
+    import task_mirror
+
+    task_mirror.options(command)
     sessions.options(command)
     import repositories
 
@@ -168,6 +171,10 @@ def run(a):
             import connectors
 
             return connectors.command(site, kube, a)
+        if a.command == "todoist":
+            import task_mirror
+
+            return task_mirror.command(site, kube, a)
         if a.command == "mail":
             import mail
 

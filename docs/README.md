@@ -39,6 +39,7 @@ Try the first installation with disposable storage and test accounts. The operat
 Start with only the features you need. The operator supplies endpoints and secrets. The reader’s `:config` menu handles account references, subscriptions and context descriptions. Keep credentials out of the editor.
 
 - [Mail, Slack and calendars](accounts.md) covers the primary inbox preview, optional IMAP read flags, approved SMTP delivery, additional inboxes, Slack channels and DMs, CalDAV and Fetchmail monitoring.
+- [Todoist](todoist.md) covers the optional task mirror, phone edits, completion, review and operator setup.
 - [Background processing](models.md) covers automatic filing, summaries, drafting, similarity suggestions, Email Me task capture and spending limits.
 - [Context sessions](sessions.md) covers provider enrollment, workspace isolation, file reviews, capacity and optional private Git repositories. Session subscriptions and background API usage are configured separately.
 

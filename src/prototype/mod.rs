@@ -34,6 +34,8 @@ mod settings_schema;
 mod sync;
 #[cfg(feature = "prototype-server")]
 mod tasks;
+#[cfg(feature = "prototype-server")]
+mod todoist;
 mod ui;
 
 const CONTEXT: &str = "pilot";
@@ -60,9 +62,12 @@ enum Action {
     /// Prepare a dedicated PostgreSQL database and private pilot home.
     #[cfg(feature = "prototype-server")]
     Migrate,
+    /// Manage the live all-context Todoist mirror on the state host.
+    #[cfg(feature = "prototype-server")]
+    Todoist(todoist::Settings),
     /// Serve the local socket, optionally synchronizing one private test project.
     #[cfg(feature = "prototype-server")]
-    StateServe(server::Settings),
+    StateServe(Box<server::Settings>),
     /// Install and route the two synthetic messages. Safe to repeat.
     Seed,
     /// Add the optional synthetic conversations and local-only todo history.
@@ -533,6 +538,28 @@ struct Clarification {
     target: Option<String>,
 }
 
+fn branch_token(rows: impl Iterator<Item = (String, i64)>) -> String {
+    use sha2::{Digest, Sha256};
+    let mut keys: Vec<_> = rows.collect();
+    keys.sort_unstable();
+    format!(
+        "{:x}",
+        Sha256::digest(serde_json::to_vec(&keys).expect("serializable task keys"))
+    )
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct SyncReview {
+    id: Uuid,
+    field: String,
+    kind: String,
+    base: Value,
+    local: Value,
+    remote: Value,
+    #[serde(default)]
+    affected: Vec<String>,
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 struct Todo {
     key: String,
@@ -553,6 +580,8 @@ struct Todo {
     checklist: Vec<Item>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     clarification: Option<Clarification>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    sync_reviews: Vec<SyncReview>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -823,7 +852,9 @@ pub fn run(options: Options) -> Result<()> {
         #[cfg(feature = "prototype-server")]
         Action::Migrate => unreachable!(),
         #[cfg(feature = "prototype-server")]
-        Action::StateServe(settings) => return server::serve(dir, settings),
+        Action::Todoist(settings) => todoist::run(dir, settings)?,
+        #[cfg(feature = "prototype-server")]
+        Action::StateServe(settings) => return server::serve(dir, *settings),
         Action::Seed => mail::ingest(dir, mail::Source::Seed, false)?,
         Action::Samples => mail::ingest(dir, mail::Source::Samples, false)?,
         Action::OrderSamples => mail::ingest(dir, mail::Source::Orders, false)?,

@@ -21,7 +21,7 @@ These are the default keys for the built-in reader. **Press `?` for help with th
 | `n` / `N` | Next / previous local match |
 | `r` | Refresh the reader |
 | `Space u` | Request a context update for pending work. [New instructions](reader.md#give-instructions) already queue an update on save or Apply. |
-| `:config` / `:login` / `:sync` | Open settings / sign in again / inspect mail sync |
+| `:config` / `:login` / `:sync` | Open settings / sign in again / inspect mail and Todoist sync |
 | `:q` | Quit |
 
 If the terminal or operating system captures a key, use the selection bars. You can [change the two context shortcuts](organizing.md#change-the-order-and-keys) in `:config`.
@@ -56,7 +56,8 @@ The [similarity rule](reader.md#handle-similar-mail) has its own save step. In *
 | Keys | Action |
 | --- | --- |
 | `o` / `:new-task Title` | Start a task |
-| `x` | Complete or reopen the selected task |
+| `x` | Complete or reopen the selected task. For open subtasks use `Enter` to list, `X` to complete all or `Esc` to cancel |
+| `:title` / `:resolve` | Rename a task / [resolve a Todoist conflict](todoist.md#resolve-simultaneous-edits) |
 | `i` | Edit the note for the focused task or message |
 | `Tab` | Move between the list and Correspondence |
 | `:attach` | Add mail or an unassigned draft to the task |
